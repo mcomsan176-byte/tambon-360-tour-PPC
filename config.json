@@ -1,0 +1,183 @@
+{
+  "tambonName": "ตำบลตัวอย่างพัฒนา",
+  "projectTitle": "แผนที่ดิจิทัล 360° วิถีชุมชน",
+  "defaultSceneId": "point1",
+  "autoRotateSpeed": -2,
+  "tambonBoundary": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "เขตหมู่ที่ 1 บ้านกลาง",
+          "color": "#0ea5e9"
+        },
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                100.1145,
+                14.4725
+              ],
+              [
+                100.1205,
+                14.4725
+              ],
+              [
+                100.1205,
+                14.4775
+              ],
+              [
+                100.1145,
+                14.4775
+              ],
+              [
+                100.1145,
+                14.4725
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "type": "Feature",
+        "properties": {
+          "name": "เขตหมู่ที่ 2 บ้านริมน้ำ",
+          "color": "#10b981"
+        },
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                100.1205,
+                14.4725
+              ],
+              [
+                100.1265,
+                14.4725
+              ],
+              [
+                100.1265,
+                14.4775
+              ],
+              [
+                100.1205,
+                14.4775
+              ],
+              [
+                100.1205,
+                14.4725
+              ]
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "point1",
+      "title": "ลานวัฒนธรรมและศูนย์เรียนรู้ชุมชน",
+      "village": "หมู่ที่ 1 บ้านกลาง",
+      "category": "tourism",
+      "description": "จุดเริ่มต้นการเดินทาง ชมสถาปัตยกรรมท้องถิ่นและลานกิจกรรมกลางหมู่บ้าน",
+      "imageUrl": "https://pannellum.org/images/alma.jpg",
+      "audioUrl": "",
+      "lat": 14.475,
+      "lng": 100.1175,
+      "northOffset": 0,
+      "yaw": 10,
+      "pitch": 0,
+      "hfov": 100,
+      "mascotTip": "จุดนี้เป็นศูนย์รวมกิจกรรมประเพณีสำคัญของตำบล ลองคลิกที่ลูกศรสีฟ้าเพื่อเดินไปจุดถัดไปได้เลยครับ!",
+      "hotSpots": [
+        {
+          "type": "scene",
+          "pitch": -4,
+          "yaw": 45,
+          "text": "เดินไปยังศาลาประชาคมและจุดชมวิว",
+          "targetSceneId": "point2",
+          "targetYaw": 0,
+          "targetPitch": 0
+        },
+        {
+          "type": "info",
+          "pitch": 8,
+          "yaw": -25,
+          "title": "ประวัติศูนย์เรียนรู้ชุมชนตำบล",
+          "description": "ก่อตั้งขึ้นเพื่ออนุรักษ์ภูมิปัญญาท้องถิ่น งานหัตถกรรม และเป็นแหล่งศึกษาดูงานของเยาวชนและนักท่องเที่ยว",
+          "imageUrl": "https://pannellum.org/images/alma.jpg",
+          "youtubeUrl": "",
+          "googleMapsUrl": "https://maps.google.com/?q=14.4750,100.1175",
+          "externalUrl": "",
+          "externalLabel": "เว็บไซต์ข้อมูลตำบล"
+        }
+      ]
+    },
+    {
+      "id": "point2",
+      "title": "จุดชมวิวทุ่งนาและแหล่งน้ำชุมชน",
+      "village": "หมู่ที่ 2 บ้านริมน้ำ",
+      "category": "utility",
+      "description": "ทัศนียภาพพื้นที่เกษตรกรรมและระบบบริหารจัดการน้ำเพื่อการเกษตรของตำบล",
+      "imageUrl": "https://pannellum.org/images/bma-0.jpg",
+      "audioUrl": "",
+      "lat": 14.4752,
+      "lng": 100.1228,
+      "northOffset": 45,
+      "yaw": 20,
+      "pitch": -2,
+      "hfov": 100,
+      "mascotTip": "สังเกตกรวยสีฟ้าบนแผนที่ด้านซ้ายนะครับ กรวยจะหมุนตามทิศทางที่เรากำลังหันหน้ามองอยู่จริง!",
+      "hotSpots": [
+        {
+          "type": "scene",
+          "pitch": -3,
+          "yaw": -135,
+          "text": "กลับไปยังลานวัฒนธรรม (หมู่ 1)",
+          "targetSceneId": "point1",
+          "targetYaw": 180,
+          "targetPitch": 0
+        },
+        {
+          "type": "scene",
+          "pitch": -2,
+          "yaw": 65,
+          "text": "ไปยังตลาดสินค้า OTOP ชุมชน",
+          "targetSceneId": "point3",
+          "targetYaw": 0,
+          "targetPitch": 0
+        }
+      ]
+    },
+    {
+      "id": "point3",
+      "title": "ตลาดประชารัฐและศูนย์จำหน่ายสินค้า OTOP",
+      "village": "หมู่ที่ 2 บ้านริมน้ำ",
+      "category": "economy",
+      "description": "แหล่งรวมสินค้าแปรรูป ผลิตภัณฑ์จักสาน และอาหารพื้นถิ่นขึ้นชื่อของคนในตำบล",
+      "imageUrl": "https://pannellum.org/images/cerro-toco-0.jpg",
+      "audioUrl": "",
+      "lat": 14.4738,
+      "lng": 100.1242,
+      "northOffset": -30,
+      "yaw": 0,
+      "pitch": 0,
+      "hfov": 100,
+      "mascotTip": "อย่าลืมกดปุ่มกล้องถ่ายรูปด้านบนเพื่อเก็บภาพโปสการ์ดที่ระลึกจากตำบลของเราด้วยนะครับ!",
+      "hotSpots": [
+        {
+          "type": "scene",
+          "pitch": -3,
+          "yaw": -115,
+          "text": "กลับไปยังจุดชมวิวแหล่งน้ำ",
+          "targetSceneId": "point2",
+          "targetYaw": -90,
+          "targetPitch": 0
+        }
+      ]
+    }
+  ]
+}
