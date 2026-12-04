@@ -1,8 +1,90 @@
 {
   "tambonName": "ตำบลตัวอย่างพัฒนา",
   "projectTitle": "แผนที่ดิจิทัล 360° วิถีชุมชน",
+  "tambonLogoUrl": "",
+  "nadirPatchUrl": "",
+  "splashTagline": "สำรวจสถานที่สำคัญ วัฒนธรรม แหล่งท่องเที่ยว และโครงสร้างพื้นฐานในพื้นที่แบบเสมือนจริง 360° พร้อมแผนที่พิกัด GPS",
+  "enableSplash": true,
   "defaultSceneId": "point1",
+  "defaultViewMode": "view-360",
+  "defaultTheme": "vibrant",
   "autoRotateSpeed": -2,
+  "storyDurationSec": 12,
+  "adminPinHash": "",
+  "lastUpdated": "",
+  "categories": [
+    { "key": "gov", "label": "หน่วยงานรัฐ", "labelEn": "Government", "emoji": "🏛️", "color": "#0284c7", "from": "#0284c7", "to": "#38bdf8" },
+    { "key": "tourism", "label": "ท่องเที่ยว/วัด", "labelEn": "Tourism/Temple", "emoji": "🛕", "color": "#d97706", "from": "#d97706", "to": "#fbbf24" },
+    { "key": "economy", "label": "เศรษฐกิจ/OTOP", "labelEn": "Economy/OTOP", "emoji": "🛍️", "color": "#059669", "from": "#059669", "to": "#34d399" },
+    { "key": "utility", "label": "สาธารณูปโภค", "labelEn": "Utilities", "emoji": "💧", "color": "#0891b2", "from": "#0891b2", "to": "#22d3ee" },
+    { "key": "hazard", "label": "เฝ้าระวังภัย", "labelEn": "Hazard Watch", "emoji": "⚠️", "color": "#e11d48", "from": "#e11d48", "to": "#fb7185" }
+  ],
+  "map": {
+    "defaultLayer": "street",
+    "showBoundaryDefault": true,
+    "boundaryWeight": 2.5,
+    "boundaryFillOpacity": 0.12,
+    "radarConeMeters": 75
+  },
+  "display": {
+    "largeFont": false,
+    "creditFooter": "",
+    "sceneFadeDuration": 600,
+    "enableFlyIn": true
+  },
+  "media": {
+    "baseImagePath": "./images/",
+    "githubOwner": "",
+    "githubRepo": "",
+    "githubBranch": "main",
+    "githubFolder": "images"
+  },
+  "mascot": {
+    "name": "น้องพาเที่ยว 360°",
+    "icon": "🤖",
+    "imageUrl": "",
+    "tips": [
+      "กดปุ่ม \"แบ่งจอ\" ด้านบนเพื่อดูแผนที่ตำบลควบคู่ไปกับภาพ 360° ได้เลยครับ!",
+      "สามารถกดปุ่ม QR Code บนแผนที่เพื่อดาวน์โหลดป้ายโปสเตอร์ไปติดหน้าสถานที่จริงได้นะ!",
+      "คลิกที่เข็มทิศมุมขวาบนเมื่อไหร่ กล้องจะหันกลับไปทางทิศเหนือให้ทันทีครับ!",
+      "กดปุ่ม \"นำเที่ยว\" เพื่อให้ระบบพาชมทุกจุดในตำบลอัตโนมัติแบบ Stories!"
+    ]
+  },
+  "features": {
+    "weather": true,
+    "mascot": true,
+    "passport": true,
+    "postcard": true,
+    "soundFx": true,
+    "reactions": true,
+    "treasureHunt": true,
+    "ambientAudio": true,
+    "tts": true,
+    "feedback": true
+  },
+  "contact": {
+    "phone": "",
+    "lineOa": "",
+    "facebook": "",
+    "website": "",
+    "reportFormUrl": ""
+  },
+  "routes": [
+    {
+      "id": "route_culture",
+      "name": "สายวัฒนธรรม & ศูนย์เรียนรู้",
+      "emoji": "🛕",
+      "color": "#f59e0b",
+      "sceneIds": ["point1", "point2"]
+    },
+    {
+      "id": "route_economy",
+      "name": "เส้นทางเกษตร & OTOP ชุมชน",
+      "emoji": "🛍️",
+      "color": "#10b981",
+      "sceneIds": ["point2", "point3"]
+    }
+  ],
   "tambonBoundary": {
     "type": "FeatureCollection",
     "features": [
@@ -16,26 +98,11 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [
-                100.1145,
-                14.4725
-              ],
-              [
-                100.1205,
-                14.4725
-              ],
-              [
-                100.1205,
-                14.4775
-              ],
-              [
-                100.1145,
-                14.4775
-              ],
-              [
-                100.1145,
-                14.4725
-              ]
+              [100.1145, 14.4725],
+              [100.1205, 14.4725],
+              [100.1205, 14.4775],
+              [100.1145, 14.4775],
+              [100.1145, 14.4725]
             ]
           ]
         }
@@ -50,26 +117,11 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [
-                100.1205,
-                14.4725
-              ],
-              [
-                100.1265,
-                14.4725
-              ],
-              [
-                100.1265,
-                14.4775
-              ],
-              [
-                100.1205,
-                14.4775
-              ],
-              [
-                100.1205,
-                14.4725
-              ]
+              [100.1205, 14.4725],
+              [100.1265, 14.4725],
+              [100.1265, 14.4775],
+              [100.1205, 14.4775],
+              [100.1205, 14.4725]
             ]
           ]
         }
@@ -80,18 +132,39 @@
     {
       "id": "point1",
       "title": "ลานวัฒนธรรมและศูนย์เรียนรู้ชุมชน",
+      "titleEn": "Cultural Courtyard & Community Learning Center",
       "village": "หมู่ที่ 1 บ้านกลาง",
+      "villageEn": "Moo 1 Ban Klang",
       "category": "tourism",
+      "status": "published",
       "description": "จุดเริ่มต้นการเดินทาง ชมสถาปัตยกรรมท้องถิ่นและลานกิจกรรมกลางหมู่บ้าน",
+      "descriptionEn": "Starting point showcasing local architecture and the village community courtyard.",
       "imageUrl": "https://pannellum.org/images/alma.jpg",
+      "thumbnailUrl": "",
+      "compareImageUrl": "https://pannellum.org/images/bma-1.jpg",
+      "compareLabel": "มุมเปรียบเทียบ / ช่วงเวลาอื่น",
       "audioUrl": "",
+      "openingHours": "เปิดทุกวัน 08.00 – 17.00 น.",
+      "localContactName": "นายสมชาย ใจดี (ผู้ใหญ่บ้านหมู่ 1)",
+      "localContactPhone": "081-234-5678",
+      "capturedDate": "พ.ย. 2569",
+      "amenities": ["parking", "restroom", "wheelchair", "wifi"],
+      "tags": ["ลานวัฒนธรรม", "ศูนย์เรียนรู้", "จุดเช็กอิน"],
       "lat": 14.475,
       "lng": 100.1175,
       "northOffset": 0,
       "yaw": 10,
       "pitch": 0,
       "hfov": 100,
+      "minPitch": -90,
+      "maxPitch": 90,
       "mascotTip": "จุดนี้เป็นศูนย์รวมกิจกรรมประเพณีสำคัญของตำบล ลองคลิกที่ลูกศรสีฟ้าเพื่อเดินไปจุดถัดไปได้เลยครับ!",
+      "treasure": {
+        "icon": "🏺",
+        "name": "เครื่องปั้นดินเผามรดกชุมชน",
+        "pitch": -12,
+        "yaw": 115
+      },
       "hotSpots": [
         {
           "type": "scene",
@@ -100,7 +173,8 @@
           "text": "เดินไปยังศาลาประชาคมและจุดชมวิว",
           "targetSceneId": "point2",
           "targetYaw": 0,
-          "targetPitch": 0
+          "targetPitch": 0,
+          "targetHfov": 100
         },
         {
           "type": "info",
@@ -119,18 +193,39 @@
     {
       "id": "point2",
       "title": "จุดชมวิวทุ่งนาและแหล่งน้ำชุมชน",
+      "titleEn": "Paddy Field & Community Reservoir Viewpoint",
       "village": "หมู่ที่ 2 บ้านริมน้ำ",
+      "villageEn": "Moo 2 Ban Rim Nam",
       "category": "utility",
+      "status": "published",
       "description": "ทัศนียภาพพื้นที่เกษตรกรรมและระบบบริหารจัดการน้ำเพื่อการเกษตรของตำบล",
+      "descriptionEn": "Scenic agricultural landscape and community water management system.",
       "imageUrl": "https://pannellum.org/images/bma-0.jpg",
+      "thumbnailUrl": "",
+      "compareImageUrl": "",
+      "compareLabel": "",
       "audioUrl": "",
+      "openingHours": "เปิด 24 ชม.",
+      "localContactName": "",
+      "localContactPhone": "",
+      "capturedDate": "พ.ย. 2569",
+      "amenities": ["parking"],
+      "tags": ["ทุ่งนา", "แหล่งน้ำ", "วิวสวย"],
       "lat": 14.4752,
       "lng": 100.1228,
       "northOffset": 45,
       "yaw": 20,
       "pitch": -2,
       "hfov": 100,
+      "minPitch": -90,
+      "maxPitch": 90,
       "mascotTip": "สังเกตกรวยสีฟ้าบนแผนที่ด้านซ้ายนะครับ กรวยจะหมุนตามทิศทางที่เรากำลังหันหน้ามองอยู่จริง!",
+      "treasure": {
+        "icon": "🌾",
+        "name": "รวงข้าวทองคำแห่งสายน้ำ",
+        "pitch": -8,
+        "yaw": -75
+      },
       "hotSpots": [
         {
           "type": "scene",
@@ -139,7 +234,8 @@
           "text": "กลับไปยังลานวัฒนธรรม (หมู่ 1)",
           "targetSceneId": "point1",
           "targetYaw": 180,
-          "targetPitch": 0
+          "targetPitch": 0,
+          "targetHfov": 100
         },
         {
           "type": "scene",
@@ -148,25 +244,47 @@
           "text": "ไปยังตลาดสินค้า OTOP ชุมชน",
           "targetSceneId": "point3",
           "targetYaw": 0,
-          "targetPitch": 0
+          "targetPitch": 0,
+          "targetHfov": 100
         }
       ]
     },
     {
       "id": "point3",
       "title": "ตลาดประชารัฐและศูนย์จำหน่ายสินค้า OTOP",
+      "titleEn": "Pracharat Market & OTOP Center",
       "village": "หมู่ที่ 2 บ้านริมน้ำ",
+      "villageEn": "Moo 2 Ban Rim Nam",
       "category": "economy",
+      "status": "published",
       "description": "แหล่งรวมสินค้าแปรรูป ผลิตภัณฑ์จักสาน และอาหารพื้นถิ่นขึ้นชื่อของคนในตำบล",
+      "descriptionEn": "Local market featuring woven crafts, processed goods, and signature regional food.",
       "imageUrl": "https://pannellum.org/images/cerro-toco-0.jpg",
+      "thumbnailUrl": "",
+      "compareImageUrl": "",
+      "compareLabel": "",
       "audioUrl": "",
+      "openingHours": "เปิดทุกวัน 07.00 – 16.00 น.",
+      "localContactName": "นางสมหญิง รักษ์ถิ่น (ประธานกลุ่ม OTOP)",
+      "localContactPhone": "089-765-4321",
+      "capturedDate": "พ.ย. 2569",
+      "amenities": ["parking", "restroom", "food", "wifi"],
+      "tags": ["ตลาดเช้า", "OTOP", "ของฝาก", "อาหารพื้นถิ่น"],
       "lat": 14.4738,
       "lng": 100.1242,
       "northOffset": -30,
       "yaw": 0,
       "pitch": 0,
       "hfov": 100,
+      "minPitch": -90,
+      "maxPitch": 90,
       "mascotTip": "อย่าลืมกดปุ่มกล้องถ่ายรูปด้านบนเพื่อเก็บภาพโปสการ์ดที่ระลึกจากตำบลของเราด้วยนะครับ!",
+      "treasure": {
+        "icon": "🧺",
+        "name": "ตะกร้าจักสาน OTOP หายาก",
+        "pitch": -10,
+        "yaw": 140
+      },
       "hotSpots": [
         {
           "type": "scene",
@@ -175,7 +293,8 @@
           "text": "กลับไปยังจุดชมวิวแหล่งน้ำ",
           "targetSceneId": "point2",
           "targetYaw": -90,
-          "targetPitch": 0
+          "targetPitch": 0,
+          "targetHfov": 100
         }
       ]
     }
