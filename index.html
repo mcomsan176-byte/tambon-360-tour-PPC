@@ -1,0 +1,4353 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="vibrant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ระบบแผนที่ตำบล 360 องศา (Tambon 360° GIS Virtual Tour)</title>
+
+  <!-- Google Fonts: Prompt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- FontAwesome 6 (Free CDN) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <!-- Pannellum 360° Viewer (CDN) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css" />
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+
+  <!-- Leaflet GIS Map (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- SweetAlert2 (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- QRCode.js & Canvas Confetti (CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <style>
+    :root {
+      --hud-top-offset: 76px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --panel-bg: rgba(255, 255, 255, 0.88);
+      --panel-border: rgba(14, 165, 233, 0.28);
+      --panel-text: #0f172a;
+      --panel-subtext: #475569;
+      --btn-bg: rgba(241, 245, 249, 0.92);
+      --btn-hover: rgba(224, 242, 254, 0.98);
+      --btn-text: #0f172a;
+      --accent-from: #0ea5e9;
+      --accent-to: #10b981;
+    }
+
+    html[data-theme="heritage"] {
+      --panel-bg: rgba(23, 27, 46, 0.90);
+      --panel-border: rgba(245, 158, 11, 0.42);
+      --panel-text: #fef3c7;
+      --panel-subtext: #cbd5e1;
+      --btn-bg: rgba(30, 41, 59, 0.92);
+      --btn-hover: rgba(51, 65, 85, 0.98);
+      --btn-text: #fde68a;
+      --accent-from: #d97706;
+      --accent-to: #059669;
+    }
+
+    html[data-theme="neon"] {
+      --panel-bg: rgba(10, 15, 30, 0.88);
+      --panel-border: rgba(56, 189, 248, 0.42);
+      --panel-text: #f8fafc;
+      --panel-subtext: #94a3b8;
+      --btn-bg: rgba(30, 41, 59, 0.90);
+      --btn-hover: rgba(56, 189, 248, 0.25);
+      --btn-text: #e0f2fe;
+      --accent-from: #06b6d4;
+      --accent-to: #8b5cf6;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Prompt', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #090d16;
+      color: var(--panel-text);
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--panel-text);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.22);
+    }
+
+    .theme-btn {
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      border: 1px solid var(--panel-border);
+      transition: all 0.2s ease;
+    }
+    .theme-btn:hover {
+      background: var(--btn-hover);
+      transform: translateY(-1px);
+    }
+
+    .accent-gradient-bg {
+      background: linear-gradient(135deg, var(--accent-from), var(--accent-to));
+    }
+
+    /* Main Workspace Layout Modes */
+    #appWorkspace {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #viewerContainer {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #panorama {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hide default Pannellum UI buttons (we provide custom responsive HUD) */
+    .pnlm-controls-container,
+    .pnlm-compass,
+    .pnlm-load-box {
+      display: none !important;
+    }
+
+    /* Floating Mini-Map Default (view-360) */
+    #mapContainerWrapper {
+      position: fixed;
+      top: calc(var(--hud-top-offset) + 10px);
+      left: 12px;
+      width: 280px;
+      height: 210px;
+      z-index: 25;
+      border-radius: 1.15rem;
+      overflow: hidden;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #mapContainerWrapper.mini-collapsed {
+      width: 48px !important;
+      height: 48px !important;
+      border-radius: 9999px !important;
+    }
+
+    #mapContainerWrapper.mini-expanded {
+      width: min(92vw, 520px);
+      height: min(62dvh, 420px);
+    }
+
+    /* Split View Mode */
+    body.view-split #appWorkspace {
+      flex-direction: column;
+    }
+    @media (min-width: 768px), (orientation: landscape) and (min-width: 600px) {
+      body.view-split #appWorkspace {
+        flex-direction: row;
+      }
+    }
+
+    body.view-split #mapContainerWrapper {
+      position: relative !important;
+      top: auto !important;
+      left: auto !important;
+      width: 100% !important;
+      height: 46% !important;
+      border-radius: 0 !important;
+      padding-top: var(--hud-top-offset);
+      z-index: 15;
+    }
+    body.view-split #viewerContainer {
+      width: 100% !important;
+      height: 54% !important;
+    }
+
+    @media (min-width: 768px), (orientation: landscape) and (min-width: 600px) {
+      body.view-split #mapContainerWrapper {
+        width: 46% !important;
+        height: 100% !important;
+      }
+      body.view-split #viewerContainer {
+        width: 54% !important;
+        height: 100% !important;
+      }
+    }
+
+    /* Full Tambon Map Mode */
+    body.view-map #viewerContainer {
+      display: none !important;
+    }
+    body.view-map #mapContainerWrapper {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100dvh !important;
+      border-radius: 0 !important;
+      padding-top: var(--hud-top-offset);
+      z-index: 15;
+    }
+
+    /* Compact camera controls on mobile portrait split view */
+    @media (max-width: 767px) and (orientation: portrait) {
+      body.view-split #rightViewerControls {
+        top: auto !important;
+        bottom: 132px !important;
+        right: auto !important;
+        left: 10px !important;
+        flex-direction: row !important;
+        padding: 4px !important;
+        gap: 4px !important;
+      }
+      body.view-split #rightViewerControls button {
+        width: 32px !important;
+        height: 32px !important;
+        font-size: 12px !important;
+      }
+    }
+
+    /* Custom Hotspots */
+    .custom-scene-hotspot {
+      width: 46px;
+      height: 46px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      border: 3px solid #ffffff;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.7), 0 8px 20px rgba(0, 0, 0, 0.45);
+      animation: hotspotPulse 2s infinite;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    .custom-scene-hotspot:hover {
+      transform: scale(1.16);
+    }
+
+    .custom-info-hotspot {
+      width: 42px;
+      height: 42px;
+      border-radius: 9999px;
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border: 3px solid #ffffff;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      animation: floatBounce 2.6s ease-in-out infinite;
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    .custom-info-hotspot:hover {
+      transform: scale(1.16);
+    }
+
+    .hotspot-tooltip-badge {
+      position: absolute;
+      bottom: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+
+    @keyframes hotspotPulse {
+      0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.75), 0 8px 20px rgba(0, 0, 0, 0.45); }
+      70% { box-shadow: 0 0 0 14px rgba(14, 165, 233, 0), 0 8px 20px rgba(0, 0, 0, 0.45); }
+      100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0), 0 8px 20px rgba(0, 0, 0, 0.45); }
+    }
+
+    @keyframes floatBounce {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    /* Shimmer CTA Button */
+    .btn-shimmer {
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-shimmer::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+      transform: skewX(-20deg);
+      animation: shimmerSlide 2.8s infinite;
+    }
+    @keyframes shimmerSlide {
+      100% { left: 180%; }
+    }
+
+    /* Swipe Hint Animation */
+    @keyframes swipeHand {
+      0%, 100% { transform: translateX(-28px) rotate(-8deg); }
+      50% { transform: translateX(28px) rotate(8deg); }
+    }
+    .animate-swipe-hand {
+      animation: swipeHand 1.6s ease-in-out infinite;
+    }
+
+    /* Custom Scrollbars */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .admin-modal-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .admin-modal-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+
+    /* SweetAlert2 Dark Styling Compatibility */
+    .swal2-popup {
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      border-radius: 1.25rem !important;
+    }
+    .swal2-title { color: #f8fafc !important; }
+    .swal2-html-container { color: #cbd5e1 !important; }
+
+    /* Phase 8: Nadir Patch & A4 Batch QR Print Styles */
+    .nadir-patch-hotspot {
+      width: 92px;
+      height: 92px;
+      border-radius: 9999px;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      background: #ffffff;
+    }
+    .nadir-patch-hotspot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    @media print {
+      body > *:not(#batchQrPrintOverlay) {
+        display: none !important;
+      }
+      html, body {
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      #batchQrPrintOverlay {
+        position: static !important;
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .qr-print-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        border: 1.5px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+    }
+  </style>
+</head>
+<body class="view-360">
+
+  <!-- =========================================================
+       STORY MODE TOP PROGRESS BARS (PHASE 7)
+       ========================================================= -->
+  <div id="storyModeBar" class="hidden fixed top-0 left-0 right-0 z-50 bg-slate-950/90 backdrop-blur-md px-3 pt-2 pb-2 border-b border-white/15">
+    <div id="storySegments" class="flex items-center gap-1.5 mb-1.5"></div>
+    <div class="flex items-center justify-between text-xs text-white">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-full bg-rose-500 text-[10px] font-bold animate-pulse">AUTO TOUR</span>
+        <span id="storyCurrentTitle" class="font-semibold truncate">กำลังนำเที่ยวอัตโนมัติ...</span>
+      </div>
+      <button id="btnStopStory" type="button"
+              class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-rose-600 text-white text-[11px] font-semibold cursor-pointer transition">
+        <i class="fa-solid fa-stop mr-1"></i>หยุดนำเที่ยว
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TOP HUD HEADER (PHASES 1 – 8)
+       ========================================================= -->
+  <header id="topHud" class="fixed top-0 left-0 right-0 z-30 pointer-events-none" style="padding-top: var(--safe-top);">
+    <div class="glass-panel pointer-events-auto mx-2 mt-2 sm:mx-3 sm:mt-3 rounded-2xl overflow-hidden transition-all">
+      <!-- Category Accent Strip -->
+      <div id="categoryAccentStrip" class="h-1.5 w-full bg-gradient-to-r from-sky-500 to-emerald-500"></div>
+
+      <div class="px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2">
+        <!-- Left: Tambon Emblem & Active Scene Info -->
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <div id="topEmblemBox"
+               class="w-9 h-9 sm:w-11 sm:h-11 rounded-xl accent-gradient-bg text-white flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
+            <i class="fa-solid fa-map-location-dot text-base sm:text-xl"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="tambonBadgeText"
+                    class="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-300 truncate max-w-[140px] sm:max-w-none">
+                ตำบลตัวอย่างพัฒนา
+              </span>
+              <span id="sceneCategoryBadge"
+                    class="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600">
+                🛕 ท่องเที่ยว/วัด
+              </span>
+              <span id="sceneVillageBadge"
+                    class="hidden md:inline-block text-[11px] opacity-75 truncate">
+                หมู่ที่ 1 บ้านคลองพัฒนา
+              </span>
+            </div>
+            <h1 id="sceneTitle" class="text-sm sm:text-base lg:text-lg font-bold truncate leading-tight mt-0.5">
+              กำลังโหลดข้อมูลสถานที่...
+            </h1>
+          </div>
+        </div>
+
+        <!-- Center: View Mode Switcher (360° / Split / Tambon Map) -->
+        <div class="flex items-center bg-slate-900/10 dark:bg-white/10 p-1 rounded-xl border border-slate-400/20 flex-shrink-0">
+          <button type="button" data-view-mode="view-360"
+                  class="view-mode-btn px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer accent-gradient-bg text-white shadow">
+            <i class="fa-solid fa-vr-cardboard sm:mr-1"></i><span class="hidden sm:inline">360°</span>
+          </button>
+          <button type="button" data-view-mode="view-split"
+                  class="view-mode-btn px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer opacity-75 hover:opacity-100">
+            <i class="fa-solid fa-table-columns sm:mr-1"></i><span class="hidden sm:inline">แบ่งจอ</span>
+          </button>
+          <button type="button" data-view-mode="view-map"
+                  class="view-mode-btn px-2 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition cursor-pointer opacity-75 hover:opacity-100">
+            <i class="fa-solid fa-map sm:mr-1"></i><span class="hidden sm:inline">แผนที่</span>
+          </button>
+        </div>
+
+        <!-- Right: Action Buttons -->
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <!-- Live Weather Widget (Desktop XL) -->
+          <div id="weatherWidget"
+               class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-xs font-semibold">
+            <i id="weatherIcon" class="fa-solid fa-sun text-amber-400"></i>
+            <span id="weatherTemp">--°C</span>
+          </div>
+
+          <!-- Story Auto-Tour -->
+          <button id="btnStartStory" type="button" title="โหมดนำเที่ยวอัตโนมัติ (Stories)"
+                  class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-xs font-bold shadow cursor-pointer hover:opacity-95 transition">
+            <i class="fa-solid fa-play"></i>
+            <span class="hidden lg:inline">นำเที่ยว</span>
+          </button>
+
+          <!-- Virtual Postcard -->
+          <button id="btnCapturePostcard" type="button" title="ถ่ายภาพโปสการ์ดมุมนี้"
+                  class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl theme-btn text-xs font-semibold cursor-pointer">
+            <i class="fa-solid fa-camera-retro text-rose-500"></i>
+            <span class="hidden xl:inline">โปสการ์ด</span>
+          </button>
+
+          <!-- Virtual Passport -->
+          <button id="btnPassport" type="button" title="สมุดสะสมตราประทับตำบล"
+                  class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl theme-btn text-xs font-bold cursor-pointer">
+            <span>🏅</span>
+            <span id="passportProgressText">0/0</span>
+          </button>
+
+          <!-- Theme Switcher -->
+          <button id="btnCycleTheme" type="button" title="เปลี่ยนธีมสีสัน"
+                  class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl theme-btn text-xs font-semibold cursor-pointer">
+            <i class="fa-solid fa-palette text-purple-500"></i>
+            <span id="themeLabel" class="hidden xl:inline">สดใส</span>
+          </button>
+
+          <!-- Tambon Summary -->
+          <button id="btnTambonSummary" type="button" title="สรุปข้อมูลและสถิติตำบล"
+                  class="hidden sm:flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl theme-btn text-xs cursor-pointer">
+            <i class="fa-solid fa-chart-pie text-emerald-500"></i>
+          </button>
+
+          <!-- Local Preview (.jpg) -->
+          <label for="localFileInput" title="เปิดภาพ 360° (.jpg) จากเครื่องเพื่อทดสอบ"
+                 class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl theme-btn text-xs font-semibold cursor-pointer">
+            <i class="fa-solid fa-folder-open text-amber-500"></i>
+            <span class="hidden xl:inline">เปิดไฟล์</span>
+          </label>
+          <input type="file" id="localFileInput" accept="image/jpeg,image/png,image/webp" class="hidden" />
+
+          <!-- Share Deep Link -->
+          <button id="btnShareView" type="button" title="แชร์ลิงก์มุมมองนี้"
+                  class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl theme-btn text-xs font-semibold cursor-pointer">
+            <i class="fa-solid fa-share-nodes text-sky-500"></i>
+            <span class="hidden lg:inline">แชร์</span>
+          </button>
+
+          <!-- Admin Toggle -->
+          <button id="btnAdminToggle" type="button" title="โหมดผู้ดูแลระบบ (Admin)"
+                  class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 text-xs font-bold cursor-pointer transition">
+            <i class="fa-solid fa-user-shield"></i>
+            <span id="adminStatusText" class="hidden md:inline">Admin</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin Toolbar (Hidden until unlocked) -->
+      <div id="adminToolbar" class="hidden bg-slate-900/95 text-white px-3 py-2 border-t border-amber-400/30 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] font-bold text-amber-400 mr-1">
+            <i class="fa-solid fa-screwdriver-wrench mr-1"></i>ADMIN:
+          </span>
+
+          <button id="btnPickHotspot" type="button"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-location-crosshairs"></i>
+            <span>ปักหมุดใหม่</span>
+          </button>
+
+          <button id="btnManageHotspots" type="button"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-map-pin"></i>
+            <span>หมุด (<span id="adminHotspotCount">0</span>)</span>
+          </button>
+
+          <button id="btnOpenSceneManager" type="button" title="เพิ่ม แก้ไข จัดลำดับ หรือลบสถานที่"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-layer-group"></i>
+            <span>สถานที่</span>
+          </button>
+
+          <button id="btnCalibrateNorth" type="button" title="ตั้งมุมมองกล้องปัจจุบันให้เป็นทิศเหนือจริง (0° N)"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-compass"></i>
+            <span class="hidden md:inline">ตั้งทิศเหนือ</span>
+          </button>
+
+          <button id="btnSystemSettings" type="button" title="ตั้งค่าแบรนด์ สวิตช์เปิด-ปิดฟีเจอร์ มาสคอต และรหัสผ่าน"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-gear"></i>
+            <span>ตั้งค่าระบบ</span>
+          </button>
+
+          <button id="btnHealthCheck" type="button" title="ตรวจสอบความสมบูรณ์ของไฟล์ภาพ พิกัด และลิงก์เชื่อมโยง"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-stethoscope"></i>
+            <span class="hidden lg:inline">ตรวจระบบ</span>
+          </button>
+
+          <button id="btnBatchQrPrint" type="button" title="สร้างหน้าพิมพ์รวมป้าย QR Code ทุกจุดในตำบล (A4)"
+                  class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-print"></i>
+            <span class="hidden md:inline">พิมพ์ QR</span>
+          </button>
+
+          <button id="btnAdminUndo" type="button" disabled title="ย้อนกลับการแก้ไขล่าสุด (Undo)"
+                  class="px-2 py-1 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-white/15 font-semibold text-[11px] sm:text-xs flex items-center gap-1 cursor-pointer transition">
+            <i class="fa-solid fa-rotate-left"></i>
+          </button>
+
+          <input type="file" id="importConfigInput" accept="application/json,.json" class="hidden" />
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <label for="importConfigInput"
+                 class="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-[11px] sm:text-xs font-semibold cursor-pointer transition">
+            <i class="fa-solid fa-file-import mr-1"></i>Import
+          </label>
+          <button id="btnExportConfig" type="button"
+                  class="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold cursor-pointer transition">
+            <i class="fa-solid fa-file-export mr-1"></i>Export JSON
+          </button>
+          <button id="btnExitAdmin" type="button" title="ออกจากโหมดผู้ดูแลระบบ"
+                  class="px-2 py-1 sm:py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] sm:text-xs font-semibold cursor-pointer transition">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MAIN WORKSPACE: GIS MAP + 360° VIEWER
+       ========================================================= -->
+  <main id="appWorkspace">
+
+    <!-- GIS LEAFLET MAP PANEL (PHASES 3 & 6) -->
+    <section id="mapContainerWrapper" class="glass-panel shadow-2xl">
+      <!-- Collapsed Mini-Map Trigger Button -->
+      <button id="btnExpandMiniMap" type="button" title="เปิดแผนที่ตำบล"
+              class="hidden w-full h-full accent-gradient-bg text-white flex items-center justify-center text-lg cursor-pointer">
+        <i class="fa-solid fa-map-location-dot"></i>
+      </button>
+
+      <!-- Map Top Controls -->
+      <div id="mapControlsBar" class="absolute top-2 left-2 right-2 z-[500] flex items-center justify-between gap-1.5 pointer-events-none">
+        <div class="flex items-center gap-1 pointer-events-auto flex-wrap">
+          <button id="btnToggleMapLayer" type="button" title="สลับแผนที่ถนน / ภาพถ่ายดาวเทียม"
+                  class="px-2.5 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-semibold shadow backdrop-blur-md cursor-pointer">
+            <i class="fa-solid fa-satellite mr-1 text-sky-400"></i><span id="mapLayerText">ดาวเทียม</span>
+          </button>
+
+          <button id="btnToggleBoundary" type="button" title="เปิด/ปิดเส้นขอบเขตหมู่บ้าน"
+                  class="px-2 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-emerald-300 text-[11px] font-semibold shadow backdrop-blur-md cursor-pointer">
+            <i class="fa-solid fa-draw-polygon"></i>
+          </button>
+
+          <button id="btnFitAllMarkers" type="button" title="ซูมดูหมุดทั้งหมดในตำบล"
+                  class="px-2 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-[11px] font-semibold shadow backdrop-blur-md cursor-pointer">
+            <i class="fa-solid fa-expand"></i>
+          </button>
+
+          <button id="btnLocateUser" type="button" title="คำนวณระยะทางจากพิกัด GPS ของฉัน"
+                  class="px-2 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-amber-300 text-[11px] font-semibold shadow backdrop-blur-md cursor-pointer">
+            <i class="fa-solid fa-location-arrow"></i>
+          </button>
+
+          <button id="btnGenerateSceneQr" type="button" title="สร้างป้าย QR Code ประจำสถานที่นี้"
+                  class="px-2 py-1 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-sky-300 text-[11px] font-bold shadow backdrop-blur-md cursor-pointer">
+            QR
+          </button>
+        </div>
+
+        <!-- Mini-map Size Controls (Only visible in view-360) -->
+        <div id="miniMapWindowBtns" class="flex items-center gap-1 pointer-events-auto">
+          <button id="btnToggleExpandMap" type="button" title="ขยาย/ย่อแผนที่"
+                  class="w-7 h-7 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-xs flex items-center justify-center shadow cursor-pointer">
+            <i id="expandMapIcon" class="fa-solid fa-up-right-and-down-left-from-center"></i>
+          </button>
+          <button id="btnCollapseMiniMap" type="button" title="พับเก็บแผนที่"
+                  class="w-7 h-7 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-white text-xs flex items-center justify-center shadow cursor-pointer">
+            <i class="fa-solid fa-minus"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- GPS Distance Pill -->
+      <div id="gpsDistanceBadge"
+           class="hidden absolute bottom-2 left-2 z-[500] bg-slate-900/90 text-white text-[11px] px-2.5 py-1 rounded-full border border-white/15 shadow flex items-center gap-2">
+        <span id="gpsDistanceText">ห่างจากคุณ -- กม.</span>
+        <a id="gpsNavigateLink" href="#" target="_blank" rel="noopener noreferrer"
+           class="text-sky-400 font-bold underline">นำทาง</a>
+      </div>
+
+      <!-- Leaflet Map Canvas -->
+      <div id="leafletMap" class="w-full h-full"></div>
+    </section>
+
+    <!-- 360° PANORAMA VIEWER PANEL -->
+    <section id="viewerContainer">
+      <div id="panorama"></div>
+
+      <!-- Loading Overlay -->
+      <div id="loadingOverlay"
+           class="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center text-white transition-opacity duration-300">
+        <div class="w-14 h-14 rounded-full border-4 border-sky-400/30 border-t-sky-400 animate-spin mb-3"></div>
+        <p id="loadingText" class="text-sm sm:text-base font-semibold tracking-wide">กำลังโหลดภาพ 360 องศา...</p>
+        <p class="text-xs text-slate-400 mt-1">โปรดรอสักครู่</p>
+      </div>
+
+      <!-- First-time Interactive Swipe Hint -->
+      <div id="swipeHintOverlay"
+           class="hidden fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
+        <div class="bg-slate-950/75 text-white px-5 py-3 rounded-2xl border border-white/20 backdrop-blur-md flex flex-col items-center gap-1.5 shadow-2xl">
+          <i class="fa-solid fa-hand-pointer text-2xl text-amber-400 animate-swipe-hand"></i>
+          <span class="text-xs sm:text-sm font-semibold">ลากหน้าจอเพื่อหมุนชมรอบทิศทาง 360°</span>
+        </div>
+      </div>
+
+      <!-- Right Viewer Controls & Compass HUD -->
+      <div id="rightViewerControls"
+           class="fixed right-3 z-25 flex flex-col items-center gap-2 glass-panel p-1.5 rounded-2xl"
+           style="top: calc(var(--hud-top-offset) + 10px);">
+        <!-- Real-time Compass -->
+        <button id="btnCompassReset" type="button" title="คลิกเพื่อหันกล้องไปทางทิศเหนือ (N)"
+                class="w-10 h-10 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center shadow relative cursor-pointer">
+          <i id="compassNeedle" class="fa-solid fa-location-arrow text-rose-500 text-xs transition-transform duration-75" style="transform: rotate(-45deg);"></i>
+          <span id="compassHeadingText" class="text-[9px] font-bold leading-none mt-0.5">0° N</span>
+        </button>
+
+        <!-- Audio Guide Toggle -->
+        <button id="btnAudioGuide" type="button" title="เปิด/ปิดเสียงบรรยายสถานที่"
+                class="hidden w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i id="audioGuideIcon" class="fa-solid fa-volume-xmark text-emerald-500"></i>
+        </button>
+
+        <!-- Zoom In -->
+        <button id="btnZoomIn" type="button" title="ซูมเข้า"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i class="fa-solid fa-plus"></i>
+        </button>
+
+        <!-- Zoom Out -->
+        <button id="btnZoomOut" type="button" title="ซูมออก"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i class="fa-solid fa-minus"></i>
+        </button>
+
+        <!-- Auto-Rotate Toggle -->
+        <button id="btnAutoRotate" type="button" title="เปิด/ปิดการหมุนอัตโนมัติ"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i class="fa-solid fa-arrows-rotate"></i>
+        </button>
+
+        <!-- Gyroscope Toggle -->
+        <button id="btnGyro" type="button" title="เปิด/ปิดไจโรสโคป (เอียงมือถือดูรอบทิศ)"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i class="fa-solid fa-compass"></i>
+        </button>
+
+        <!-- Reset Camera -->
+        <button id="btnResetView" type="button" title="รีเซ็ตมุมกล้องเริ่มต้น"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i class="fa-solid fa-crosshairs"></i>
+        </button>
+
+        <!-- Fullscreen -->
+        <button id="btnFullscreen" type="button" title="ขยายเต็มหน้าจอ"
+                class="w-10 h-10 rounded-xl theme-btn flex items-center justify-center text-sm cursor-pointer">
+          <i id="fullscreenIcon" class="fa-solid fa-expand"></i>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       FLOATING MASCOT GUIDE (PHASE 7 & 8)
+       ========================================================= -->
+  <div id="mascotGuide"
+       class="fixed right-3 z-25 flex items-end gap-2 max-w-[260px] sm:max-w-[300px] pointer-events-none transition-all"
+       style="bottom: calc(134px + var(--safe-bottom));">
+    <div id="mascotBubble"
+         class="glass-panel pointer-events-auto rounded-2xl rounded-br-sm p-2.5 text-[11px] sm:text-xs shadow-xl">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span id="mascotNameLabel" class="font-bold text-amber-500">✨ น้องพาเที่ยว 360°</span>
+        <button id="btnMascotNextTip" type="button" title="เกร็ดความรู้อื่น"
+                class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-500 font-semibold cursor-pointer">
+          ถัดไป
+        </button>
+      </div>
+      <p id="mascotMessage" class="leading-snug">
+        ยินดีต้อนรับสู่แผนที่ตำบล 360° ครับ ลากภาพเพื่อชมบรรยากาศรอบตัวได้เลย!
+      </p>
+    </div>
+
+    <button id="btnToggleMascot" type="button" title="ซ่อน/แสดง น้องพาเที่ยว"
+            class="pointer-events-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full accent-gradient-bg text-white border-2 border-white shadow-xl flex items-center justify-center text-lg sm:text-xl flex-shrink-0 cursor-pointer hover:scale-105 transition overflow-hidden">
+      <span id="mascotAvatarDisplay">🤖</span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       BOTTOM SCENE DRAWER & FILTERS (PHASES 1 & 6)
+       ========================================================= -->
+  <footer id="bottomDrawer" class="fixed bottom-0 left-0 right-0 z-30 pointer-events-none" style="padding-bottom: var(--safe-bottom);">
+    <div class="glass-panel pointer-events-auto mx-2 mb-2 sm:mx-3 sm:mb-3 rounded-2xl p-2 sm:p-2.5 transition-all">
+      <!-- Filter & Drawer Header -->
+      <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+        <div class="flex items-center gap-1.5 flex-1 min-w-0 flex-wrap">
+          <!-- Search Input -->
+          <div class="relative flex-1 min-w-[120px] max-w-[200px]">
+            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] opacity-60"></i>
+            <input id="sceneSearchInput" type="text" placeholder="ค้นหาสถานที่..."
+                   class="w-full pl-7 pr-2 py-1 rounded-xl bg-slate-900/10 dark:bg-white/10 border border-slate-400/25 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400" />
+          </div>
+
+          <!-- Village Filter -->
+          <select id="villageFilterSelect"
+                  class="px-2 py-1 rounded-xl bg-slate-900/10 dark:bg-white/10 border border-slate-400/25 text-xs font-medium cursor-pointer">
+            <option value="all">ทุกหมู่บ้าน</option>
+          </select>
+
+          <!-- Category Filter -->
+          <select id="categoryFilterSelect"
+                  class="px-2 py-1 rounded-xl bg-slate-900/10 dark:bg-white/10 border border-slate-400/25 text-xs font-medium cursor-pointer">
+            <option value="all">ทุกหมวดหมู่</option>
+            <option value="gov">🏛️ หน่วยงานรัฐ</option>
+            <option value="tourism">🛕 ท่องเที่ยว/วัด</option>
+            <option value="economy">🛍️ เศรษฐกิจ/OTOP</option>
+            <option value="infra">💧 สาธารณูปโภค</option>
+            <option value="hazard">⚠️ เฝ้าระวังภัย</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Mobile Quick Tools Trigger -->
+          <button id="btnOpenMobileTools" type="button"
+                  class="sm:hidden px-2.5 py-1 rounded-xl accent-gradient-bg text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
+            <i class="fa-solid fa-sliders"></i>
+            <span>เมนูเสริม</span>
+          </button>
+
+          <!-- Collapse/Expand Scene Cards -->
+          <button id="btnToggleDrawer" type="button" title="พับ/ขยายรายการสถานที่"
+                  class="px-2.5 py-1 rounded-xl theme-btn text-xs font-semibold flex items-center gap-1 cursor-pointer">
+            <span id="sceneCountLabel" class="text-[11px] font-bold">0 จุด</span>
+            <i id="drawerChevronIcon" class="fa-solid fa-chevron-down text-[10px]"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Horizontal Thumbnail Cards -->
+      <div id="sceneThumbList" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       MOBILE QUICK-TOOLS BOTTOM SHEET
+       ========================================================= -->
+  <div id="mobileToolsSheet" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end">
+    <div class="glass-panel w-full rounded-t-3xl p-4 pb-6 space-y-3" style="padding-bottom: calc(1.5rem + var(--safe-bottom));">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-bold">เครื่องมือและลูกเล่นเพิ่มเติม</span>
+        <button id="btnCloseMobileTools" type="button" class="w-8 h-8 rounded-full theme-btn flex items-center justify-center cursor-pointer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-xs font-semibold">
+        <button type="button" data-mobile-action="story"
+                class="p-3 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex flex-col items-center gap-1 cursor-pointer">
+          <i class="fa-solid fa-play text-base"></i>
+          <span>นำเที่ยว</span>
+        </button>
+        <button type="button" data-mobile-action="postcard" id="btnMobilePostcard"
+                class="p-3 rounded-2xl theme-btn flex flex-col items-center gap-1 cursor-pointer">
+          <i class="fa-solid fa-camera-retro text-rose-500 text-base"></i>
+          <span>โปสการ์ด</span>
+        </button>
+        <button type="button" data-mobile-action="passport" id="btnMobilePassport"
+                class="p-3 rounded-2xl theme-btn flex flex-col items-center gap-1 cursor-pointer">
+          <span class="text-base">🏅</span>
+          <span>สมุดตราประทับ</span>
+        </button>
+        <button type="button" data-mobile-action="theme"
+                class="p-3 rounded-2xl theme-btn flex flex-col items-center gap-1 cursor-pointer">
+          <i class="fa-solid fa-palette text-purple-500 text-base"></i>
+          <span>เปลี่ยนธีม</span>
+        </button>
+        <button type="button" data-mobile-action="summary"
+                class="p-3 rounded-2xl theme-btn flex flex-col items-center gap-1 cursor-pointer">
+          <i class="fa-solid fa-chart-pie text-emerald-500 text-base"></i>
+          <span>ข้อมูลตำบล</span>
+        </button>
+        <label for="localFileInput"
+               class="p-3 rounded-2xl theme-btn flex flex-col items-center gap-1 cursor-pointer">
+          <i class="fa-solid fa-folder-open text-amber-500 text-base"></i>
+          <span>เปิดไฟล์ภาพ</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       ANIMATED WELCOME SPLASH SCREEN (PHASE 7 & 8)
+       ========================================================= -->
+  <div id="welcomeSplash"
+       class="fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-xl flex items-center justify-center p-4 text-white transition-opacity duration-500">
+    <div class="max-w-md w-full bg-slate-900/90 border border-white/15 rounded-3xl p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-44 h-44 rounded-full bg-sky-500/20 blur-2xl pointer-events-none"></div>
+      <div class="absolute -bottom-20 -left-20 w-44 h-44 rounded-full bg-emerald-500/20 blur-2xl pointer-events-none"></div>
+
+      <div id="splashEmblemBox"
+           class="w-16 h-16 mx-auto mb-4 rounded-2xl accent-gradient-bg flex items-center justify-center text-3xl shadow-lg overflow-hidden">
+        <i class="fa-solid fa-vr-cardboard"></i>
+      </div>
+
+      <span id="splashTambonName"
+            class="inline-block px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 text-xs font-bold mb-2">
+        ตำบลตัวอย่างพัฒนา
+      </span>
+      <h2 id="splashProjectTitle"
+          class="text-2xl sm:text-3xl font-extrabold bg-gradient-to-r from-sky-300 via-emerald-300 to-amber-300 bg-clip-text text-transparent">
+        แผนที่ตำบล 360 องศา
+      </h2>
+      <p id="splashSubtitleText" class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+        สำรวจสถานที่สำคัญ วัฒนธรรม แหล่งท่องเที่ยว และโครงสร้างพื้นฐานในพื้นที่แบบเสมือนจริง 360° พร้อมแผนที่พิกัด GPS
+      </p>
+
+      <div class="grid grid-cols-3 gap-2 my-5 bg-white/5 border border-white/10 rounded-2xl p-3">
+        <div>
+          <div id="splashSceneCount" class="text-lg sm:text-xl font-extrabold text-sky-400">3</div>
+          <div class="text-[11px] text-slate-400">จุดชม 360°</div>
+        </div>
+        <div class="border-x border-white/10">
+          <div id="splashVillageCount" class="text-lg sm:text-xl font-extrabold text-emerald-400">2</div>
+          <div class="text-[11px] text-slate-400">พื้นที่หมู่บ้าน</div>
+        </div>
+        <div>
+          <div class="text-lg sm:text-xl font-extrabold text-amber-400">GIS</div>
+          <div class="text-[11px] text-slate-400">แผนที่นำทาง</div>
+        </div>
+      </div>
+
+      <button id="btnStartTour" type="button"
+              class="btn-shimmer w-full py-3.5 px-6 rounded-2xl accent-gradient-bg text-white font-bold text-sm sm:text-base shadow-xl hover:scale-[1.02] active:scale-[0.99] transition cursor-pointer">
+        <i class="fa-solid fa-rocket mr-2"></i>เริ่มออกเดินทางสำรวจตำบล
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       PHASE 8: BATCH A4 QR CODE PRINT OVERLAY
+       ========================================================= -->
+  <div id="batchQrPrintOverlay"
+       class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md overflow-y-auto p-4 sm:p-8">
+    <div class="max-w-5xl mx-auto">
+      <div class="no-print flex items-center justify-between gap-3 mb-6 bg-slate-900 border border-white/15 rounded-2xl p-4 text-white">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-amber-300">
+            <i class="fa-solid fa-qrcode mr-2"></i>ชุดป้าย QR Code ประจำสถานที่ทั้งตำบล (ขนาดพิมพ์ A4)
+          </h3>
+          <p class="text-xs text-slate-300">กดปุ่มสั่งพิมพ์เพื่อพิมพ์ลงกระดาษหรือบันทึกเป็นไฟล์ PDF นำไปติดหน้าสถานที่จริง</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnTriggerWindowPrint" type="button"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold cursor-pointer">
+            <i class="fa-solid fa-print mr-1.5"></i>สั่งพิมพ์หน้านี้ (A4)
+          </button>
+          <button id="btnCloseBatchQr" type="button"
+                  class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-semibold cursor-pointer">
+            ปิดหน้าต่าง
+          </button>
+        </div>
+      </div>
+      <div id="batchQrGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       APPLICATION JAVASCRIPT (PHASES 1 – 8 + AUDITS + RESPONSIVE)
+       ========================================================= -->
+  <script>
+    /**
+     * Category Definitions for Subdistrict POIs
+     */
+    const POI_CATEGORIES = {
+      gov: { label: 'หน่วยงานรัฐ/บริการ', emoji: '🏛️', color: '#0ea5e9', accent: 'from-sky-500 to-blue-600' },
+      tourism: { label: 'ท่องเที่ยว/วัด/วัฒนธรรม', emoji: '🛕', color: '#f59e0b', accent: 'from-amber-500 to-orange-600' },
+      economy: { label: 'เศรษฐกิจ/OTOP/ตลาด', emoji: '🛍️', color: '#10b981', accent: 'from-emerald-500 to-teal-600' },
+      infra: { label: 'สาธารณูปโภค/แหล่งน้ำ', emoji: '💧', color: '#6366f1', accent: 'from-indigo-500 to-violet-600' },
+      hazard: { label: 'จุดเฝ้าระวังภัยพิบัติ', emoji: '⚠️', color: '#f43f5e', accent: 'from-rose-500 to-red-600' }
+    };
+
+    /**
+     * Default Data-Driven Configuration (Fallback when config.json is absent)
+     */
+    const DEFAULT_CONFIG = {
+      tambonName: 'ตำบลตัวอย่างพัฒนา',
+      projectTitle: 'แผนที่ดิจิทัล 360° วิถีชุมชน',
+      defaultSceneId: 'point1',
+      autoRotateSpeed: -2.0,
+      settings: {
+        logoUrl: '',
+        splashSubtitle: 'สำรวจสถานที่สำคัญ วัฒนธรรม แหล่งท่องเที่ยว และโครงสร้างพื้นฐานในพื้นที่แบบเสมือนจริง 360° พร้อมแผนที่พิกัด GPS',
+        showSplash: true,
+        defaultViewMode: 'view-360',
+        defaultTheme: 'vibrant',
+        storyDurationSec: 12,
+        nadirPatchUrl: '',
+        mascotName: 'น้องพาเที่ยว 360°',
+        mascotIcon: '🤖',
+        customTips: [
+          'กดปุ่ม "แบ่งจอ" ด้านบนเพื่อดูแผนที่ตำบลควบคู่ไปกับภาพ 360° ได้เลยครับ!',
+          'สามารถกดปุ่ม QR Code บนแผนที่เพื่อดาวน์โหลดป้ายไปติดหน้าสถานที่จริงได้นะ!',
+          'คลิกที่เข็มทิศมุมขวาบนเมื่อไหร่ กล้องจะหันกลับไปทางทิศเหนือให้ทันทีครับ!',
+          'กดปุ่ม "นำเที่ยว" เพื่อให้ระบบพาชมทุกจุดในตำบลอัตโนมัติแบบ Stories!'
+        ],
+        features: {
+          weather: true,
+          mascot: true,
+          passport: true,
+          postcard: true,
+          soundFx: true
+        },
+        contact: {
+          phone: '',
+          line: '',
+          facebook: '',
+          website: ''
+        },
+        adminPinHash: ''
+      },
+      tambonBoundary: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { name: 'หมู่ที่ 1 บ้านคลองพัฒนา', color: '#38bdf8' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[
+                [100.1155, 14.4775],
+                [100.1235, 14.4775],
+                [100.1235, 14.4715],
+                [100.1155, 14.4715],
+                [100.1155, 14.4775]
+              ]]
+            }
+          },
+          {
+            type: 'Feature',
+            properties: { name: 'หมู่ที่ 2 บ้านทุ่งทอง', color: '#34d399' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[
+                [100.1235, 14.4775],
+                [100.1315, 14.4775],
+                [100.1315, 14.4715],
+                [100.1235, 14.4715],
+                [100.1235, 14.4775]
+              ]]
+            }
+          }
+        ]
+      },
+      scenes: [
+        {
+          id: 'point1',
+          title: 'ลานวัฒนธรรมและโบราณสถานกลางตำบล',
+          village: 'หมู่ที่ 1 บ้านคลองพัฒนา',
+          category: 'tourism',
+          description: 'จุดเริ่มต้นการเดินทางชมสถาปัตยกรรมเก่าแก่และลานกิจกรรมประเพณีประจำปีของชาวตำบลตัวอย่างพัฒนา',
+          imageUrl: 'https://pannellum.org/images/alma.jpg',
+          audioUrl: '',
+          lat: 14.4748,
+          lng: 100.1185,
+          yaw: 15,
+          pitch: 0,
+          hfov: 100,
+          northOffset: 0,
+          hotSpots: [
+            {
+              pitch: -4,
+              yaw: 42,
+              type: 'scene',
+              text: 'เดินไปยัง จุดชมวิวเนินเขาทอง',
+              targetSceneId: 'point2',
+              targetYaw: -20,
+              targetPitch: 0
+            },
+            {
+              pitch: 10,
+              yaw: -28,
+              type: 'info',
+              title: 'ประวัติลานวัฒนธรรมชุมชน',
+              text: 'พื้นที่ศูนย์รวมจิตใจของคนในตำบล ใช้จัดงานประเพณีสงกรานต์ ลอยกระทง และตลาดนัดวัฒนธรรมทุกวันเสาร์-อาทิตย์',
+              imageUrl: 'https://pannellum.org/images/alma.jpg',
+              youtubeId: '',
+              googleMapsUrl: 'https://maps.google.com/?q=14.4748,100.1185',
+              externalUrl: '',
+              externalLabel: 'เว็บไซต์ตำบล'
+            }
+          ]
+        },
+        {
+          id: 'point2',
+          title: 'จุดชมวิวเนินเขาทองและศูนย์เรียนรู้เกษตร',
+          village: 'หมู่ที่ 1 บ้านคลองพัฒนา',
+          category: 'economy',
+          description: 'จุดชมทิวทัศน์มุมสูงของแปลงเกษตรทฤษฎีใหม่และศูนย์จำหน่ายสินค้า OTOP ประจำหมู่บ้าน',
+          imageUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+          audioUrl: '',
+          lat: 14.4756,
+          lng: 100.1214,
+          yaw: -20,
+          pitch: -2,
+          hfov: 100,
+          northOffset: 30,
+          hotSpots: [
+            {
+              pitch: -5,
+              yaw: -145,
+              type: 'scene',
+              text: 'กลับไปยัง ลานวัฒนธรรมกลางตำบล',
+              targetSceneId: 'point1',
+              targetYaw: -140,
+              targetPitch: 0
+            },
+            {
+              pitch: -3,
+              yaw: 65,
+              type: 'scene',
+              text: 'ไปยัง อ่างเก็บน้ำและฝายชะลอน้ำหมู่ 2',
+              targetSceneId: 'point3',
+              targetYaw: 10,
+              targetPitch: 0
+            },
+            {
+              pitch: 6,
+              yaw: 12,
+              type: 'info',
+              title: 'ผลิตภัณฑ์เด่น OTOP ประจำตำบล',
+              text: 'กลุ่มวิสาหกิจชุมชนแปรรูปผลผลิตทางการเกษตร ข้าวหอมอินทรีย์ และเครื่องจักสานไม้ไผ่ภูมิปัญญาท้องถิ่น',
+              imageUrl: '',
+              youtubeId: '',
+              googleMapsUrl: 'https://maps.google.com/?q=14.4756,100.1214',
+              externalUrl: '',
+              externalLabel: 'ดูแคตตาล็อกสินค้า'
+            }
+          ]
+        },
+        {
+          id: 'point3',
+          title: 'อ่างเก็บน้ำและฝายชะลอน้ำเฉลิมพระเกียรติ',
+          village: 'หมู่ที่ 2 บ้านทุ่งทอง',
+          category: 'infra',
+          description: 'แหล่งกักเก็บน้ำต้นทุนสำหรับอุปโภคบริโภคและการเกษตรของหมู่ที่ 2 พร้อมเส้นทางปั่นจักรยานรอบอ่าง',
+          imageUrl: 'https://pannellum.org/images/bma-1.jpg',
+          audioUrl: '',
+          lat: 14.4734,
+          lng: 100.1272,
+          yaw: 10,
+          pitch: 0,
+          hfov: 100,
+          northOffset: 315,
+          hotSpots: [
+            {
+              pitch: -4,
+              yaw: -115,
+              type: 'scene',
+              text: 'กลับไปยัง จุดชมวิวเนินเขาทอง',
+              targetSceneId: 'point2',
+              targetYaw: -110,
+              targetPitch: 0
+            }
+          ]
+        }
+      ]
+    };
+
+    /**
+     * Global Application State
+     */
+    const AppState = {
+      config: null,
+      viewer: null,
+      currentSceneId: null,
+      isAutoRotating: false,
+      isGyroActive: false,
+      isDrawerCollapsed: false,
+      viewMode: 'view-360',
+
+      // Phase 3 & 6: Leaflet GIS Map
+      map: null,
+      streetLayer: null,
+      satelliteLayer: null,
+      isSatellite: false,
+      mapMarkers: {},
+      radarConePolygon: null,
+      boundaryLayer: null,
+      showBoundary: true,
+      userMarker: null,
+      userCoords: null,
+      isMiniMapCollapsed: false,
+      isMiniMapExpanded: false,
+
+      // Phase 4 & 8: Admin Mode, Hotspot/Scene Manager & Pro Settings
+      isAdminMode: false,
+      adminPin: '1234',
+      isPickHotspotMode: false,
+      isPickMapCoordMode: false,
+      preserveViewOverride: null,
+      pendingSceneDraft: null,
+      panoPointerDownPos: null,
+      hasUnsavedChanges: false,
+      undoStack: [],
+
+      // Phase 5: Audio Guide
+      audioPlayer: new Audio(),
+      isAudioPlaying: false,
+
+      // Phase 7: UX/UI, Themes, Story Mode & Passport
+      themes: ['vibrant', 'heritage', 'neon'],
+      themeNames: { vibrant: 'สดใส', heritage: 'อัตลักษณ์ไทย', neon: 'นีออน' },
+      themeIndex: 0,
+      isStoryPlaying: false,
+      storyTimer: null,
+      storyProgressInterval: null,
+      storyDurationMs: 12000,
+      visitedScenes: new Set(),
+      deepLinkOverride: null,
+      flyInAnimFrame: null
+    };
+
+    /**
+     * Cached DOM Elements
+     */
+    const DOM = {
+      topHud: document.getElementById('topHud'),
+      topEmblemBox: document.getElementById('topEmblemBox'),
+      tambonBadgeText: document.getElementById('tambonBadgeText'),
+      categoryAccentStrip: document.getElementById('categoryAccentStrip'),
+      sceneCategoryBadge: document.getElementById('sceneCategoryBadge'),
+      sceneVillageBadge: document.getElementById('sceneVillageBadge'),
+      sceneTitle: document.getElementById('sceneTitle'),
+      weatherWidget: document.getElementById('weatherWidget'),
+      weatherIcon: document.getElementById('weatherIcon'),
+      weatherTemp: document.getElementById('weatherTemp'),
+
+      btnStartStory: document.getElementById('btnStartStory'),
+      btnStopStory: document.getElementById('btnStopStory'),
+      storyModeBar: document.getElementById('storyModeBar'),
+      storySegments: document.getElementById('storySegments'),
+      storyCurrentTitle: document.getElementById('storyCurrentTitle'),
+
+      btnCapturePostcard: document.getElementById('btnCapturePostcard'),
+      btnMobilePostcard: document.getElementById('btnMobilePostcard'),
+      btnMobilePassport: document.getElementById('btnMobilePassport'),
+      btnPassport: document.getElementById('btnPassport'),
+      passportProgressText: document.getElementById('passportProgressText'),
+      btnCycleTheme: document.getElementById('btnCycleTheme'),
+      themeLabel: document.getElementById('themeLabel'),
+      btnTambonSummary: document.getElementById('btnTambonSummary'),
+      localFileInput: document.getElementById('localFileInput'),
+      btnShareView: document.getElementById('btnShareView'),
+
+      btnAdminToggle: document.getElementById('btnAdminToggle'),
+      adminStatusText: document.getElementById('adminStatusText'),
+      adminToolbar: document.getElementById('adminToolbar'),
+      btnPickHotspot: document.getElementById('btnPickHotspot'),
+      btnManageHotspots: document.getElementById('btnManageHotspots'),
+      adminHotspotCount: document.getElementById('adminHotspotCount'),
+      btnOpenSceneManager: document.getElementById('btnOpenSceneManager'),
+      btnCalibrateNorth: document.getElementById('btnCalibrateNorth'),
+      btnSystemSettings: document.getElementById('btnSystemSettings'),
+      btnHealthCheck: document.getElementById('btnHealthCheck'),
+      btnBatchQrPrint: document.getElementById('btnBatchQrPrint'),
+      btnAdminUndo: document.getElementById('btnAdminUndo'),
+      importConfigInput: document.getElementById('importConfigInput'),
+      btnExportConfig: document.getElementById('btnExportConfig'),
+      btnExitAdmin: document.getElementById('btnExitAdmin'),
+
+      mapContainerWrapper: document.getElementById('mapContainerWrapper'),
+      btnExpandMiniMap: document.getElementById('btnExpandMiniMap'),
+      mapControlsBar: document.getElementById('mapControlsBar'),
+      miniMapWindowBtns: document.getElementById('miniMapWindowBtns'),
+      btnToggleMapLayer: document.getElementById('btnToggleMapLayer'),
+      mapLayerText: document.getElementById('mapLayerText'),
+      btnToggleBoundary: document.getElementById('btnToggleBoundary'),
+      btnFitAllMarkers: document.getElementById('btnFitAllMarkers'),
+      btnLocateUser: document.getElementById('btnLocateUser'),
+      btnGenerateSceneQr: document.getElementById('btnGenerateSceneQr'),
+      btnToggleExpandMap: document.getElementById('btnToggleExpandMap'),
+      expandMapIcon: document.getElementById('expandMapIcon'),
+      btnCollapseMiniMap: document.getElementById('btnCollapseMiniMap'),
+      gpsDistanceBadge: document.getElementById('gpsDistanceBadge'),
+      gpsDistanceText: document.getElementById('gpsDistanceText'),
+      gpsNavigateLink: document.getElementById('gpsNavigateLink'),
+
+      loadingOverlay: document.getElementById('loadingOverlay'),
+      loadingText: document.getElementById('loadingText'),
+      swipeHintOverlay: document.getElementById('swipeHintOverlay'),
+      rightViewerControls: document.getElementById('rightViewerControls'),
+      btnCompassReset: document.getElementById('btnCompassReset'),
+      compassNeedle: document.getElementById('compassNeedle'),
+      compassHeadingText: document.getElementById('compassHeadingText'),
+      btnAudioGuide: document.getElementById('btnAudioGuide'),
+      audioGuideIcon: document.getElementById('audioGuideIcon'),
+      btnZoomIn: document.getElementById('btnZoomIn'),
+      btnZoomOut: document.getElementById('btnZoomOut'),
+      btnAutoRotate: document.getElementById('btnAutoRotate'),
+      btnGyro: document.getElementById('btnGyro'),
+      btnResetView: document.getElementById('btnResetView'),
+      btnFullscreen: document.getElementById('btnFullscreen'),
+      fullscreenIcon: document.getElementById('fullscreenIcon'),
+
+      mascotGuide: document.getElementById('mascotGuide'),
+      mascotBubble: document.getElementById('mascotBubble'),
+      mascotNameLabel: document.getElementById('mascotNameLabel'),
+      mascotAvatarDisplay: document.getElementById('mascotAvatarDisplay'),
+      mascotMessage: document.getElementById('mascotMessage'),
+      btnToggleMascot: document.getElementById('btnToggleMascot'),
+      btnMascotNextTip: document.getElementById('btnMascotNextTip'),
+
+      bottomDrawer: document.getElementById('bottomDrawer'),
+      sceneSearchInput: document.getElementById('sceneSearchInput'),
+      villageFilterSelect: document.getElementById('villageFilterSelect'),
+      categoryFilterSelect: document.getElementById('categoryFilterSelect'),
+      sceneCountLabel: document.getElementById('sceneCountLabel'),
+      btnToggleDrawer: document.getElementById('btnToggleDrawer'),
+      drawerChevronIcon: document.getElementById('drawerChevronIcon'),
+      sceneThumbList: document.getElementById('sceneThumbList'),
+
+      btnOpenMobileTools: document.getElementById('btnOpenMobileTools'),
+      mobileToolsSheet: document.getElementById('mobileToolsSheet'),
+      btnCloseMobileTools: document.getElementById('btnCloseMobileTools'),
+
+      welcomeSplash: document.getElementById('welcomeSplash'),
+      splashEmblemBox: document.getElementById('splashEmblemBox'),
+      splashTambonName: document.getElementById('splashTambonName'),
+      splashProjectTitle: document.getElementById('splashProjectTitle'),
+      splashSubtitleText: document.getElementById('splashSubtitleText'),
+      splashSceneCount: document.getElementById('splashSceneCount'),
+      splashVillageCount: document.getElementById('splashVillageCount'),
+      btnStartTour: document.getElementById('btnStartTour'),
+
+      batchQrPrintOverlay: document.getElementById('batchQrPrintOverlay'),
+      batchQrGrid: document.getElementById('batchQrGrid'),
+      btnTriggerWindowPrint: document.getElementById('btnTriggerWindowPrint'),
+      btnCloseBatchQr: document.getElementById('btnCloseBatchQr')
+    };
+
+    /**
+     * Utility Functions
+     */
+    async function sha256Hex(message) {
+      if (window.crypto?.subtle) {
+        const msgUint8 = new TextEncoder().encode(message);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+        return Array.from(new Uint8Array(hashBuffer))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      return message;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getSceneById(id) {
+      return AppState.config?.scenes?.find((s) => s.id === id) || null;
+    }
+
+    function getCardinalDirection(deg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const norm = ((deg % 360) + 360) % 360;
+      return dirs[Math.round(norm / 45) % 8];
+    }
+
+    function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    /**
+     * Subtle Web Audio Sound Effects (No external MP3 required)
+     */
+    const SoundFX = {
+      ctx: null,
+      playTone(freq, duration = 0.12, type = 'sine', volume = 0.05) {
+        if (AppState.config?.settings?.features?.soundFx === false) return;
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (!this.ctx) return;
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (_) {}
+      },
+      click() {
+        this.playTone(540, 0.07, 'sine', 0.04);
+      },
+      warp() {
+        this.playTone(380, 0.15, 'triangle', 0.05);
+        setTimeout(() => this.playTone(620, 0.18, 'sine', 0.05), 80);
+      },
+      stamp() {
+        this.playTone(523.25, 0.12, 'sine', 0.06);
+        setTimeout(() => this.playTone(659.25, 0.12, 'sine', 0.06), 90);
+        setTimeout(() => this.playTone(783.99, 0.22, 'sine', 0.07), 180);
+      }
+    };
+
+    /**
+     * Responsive HUD Layout Manager
+     */
+    const ResponsiveManager = {
+      init() {
+        this.updateHudOffset();
+        if (window.innerWidth < 640 && AppState.viewMode === 'view-360') {
+          setMiniMapCollapsed(true);
+        }
+        if (typeof ResizeObserver !== 'undefined' && DOM.topHud) {
+          const ro = new ResizeObserver(() => this.updateHudOffset());
+          ro.observe(DOM.topHud);
+        }
+        window.addEventListener('resize', () => {
+          this.updateHudOffset();
+          if (AppState.map) AppState.map.invalidateSize();
+          if (AppState.viewer) AppState.viewer.resize();
+        });
+      },
+      updateHudOffset() {
+        const storyH = DOM.storyModeBar && !DOM.storyModeBar.classList.contains('hidden')
+          ? DOM.storyModeBar.offsetHeight
+          : 0;
+        if (DOM.topHud) {
+          DOM.topHud.style.top = `${storyH}px`;
+        }
+        const hudH = DOM.topHud ? DOM.topHud.offsetHeight : 72;
+        const totalTop = storyH + hudH + 8;
+        document.documentElement.style.setProperty('--hud-top-offset', `${totalTop}px`);
+
+        if (DOM.bottomDrawer && DOM.mascotGuide) {
+          const footerH = DOM.bottomDrawer.offsetHeight || 126;
+          DOM.mascotGuide.style.bottom = `${footerH + 10}px`;
+        }
+      }
+    };
+
+    /**
+     * Theme Switcher & System Settings Applicator (Phases 7 & 8)
+     */
+    function cycleTheme(explicitTheme = null) {
+      if (explicitTheme && AppState.themes.includes(explicitTheme)) {
+        AppState.themeIndex = AppState.themes.indexOf(explicitTheme);
+      } else {
+        AppState.themeIndex = (AppState.themeIndex + 1) % AppState.themes.length;
+      }
+      const themeKey = AppState.themes[AppState.themeIndex];
+      document.documentElement.setAttribute('data-theme', themeKey);
+      if (DOM.themeLabel) DOM.themeLabel.textContent = AppState.themeNames[themeKey];
+      if (!explicitTheme) SoundFX.click();
+    }
+
+    function applySystemSettings() {
+      const cfg = AppState.config || DEFAULT_CONFIG;
+      const st = cfg.settings || DEFAULT_CONFIG.settings;
+      const feat = st.features || DEFAULT_CONFIG.settings.features;
+
+      // 1. Custom Tambon Emblem / Logo
+      if (st.logoUrl) {
+        if (DOM.topEmblemBox) {
+          DOM.topEmblemBox.innerHTML = `<img src="${escapeHtml(st.logoUrl)}" alt="Logo" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-map-location-dot text-base sm:text-xl\\'></i>'" />`;
+        }
+        if (DOM.splashEmblemBox) {
+          DOM.splashEmblemBox.innerHTML = `<img src="${escapeHtml(st.logoUrl)}" alt="Logo" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<i class=\\'fa-solid fa-vr-cardboard\\'></i>'" />`;
+        }
+      } else {
+        if (DOM.topEmblemBox) DOM.topEmblemBox.innerHTML = '<i class="fa-solid fa-map-location-dot text-base sm:text-xl"></i>';
+        if (DOM.splashEmblemBox) DOM.splashEmblemBox.innerHTML = '<i class="fa-solid fa-vr-cardboard"></i>';
+      }
+
+      // 2. Splash Subtitle & Title
+      if (DOM.splashTambonName) DOM.splashTambonName.textContent = cfg.tambonName || 'ตำบล';
+      if (DOM.splashProjectTitle) DOM.splashProjectTitle.textContent = cfg.projectTitle || 'แผนที่ตำบล 360°';
+      if (DOM.splashSubtitleText && st.splashSubtitle) {
+        DOM.splashSubtitleText.textContent = st.splashSubtitle;
+      }
+
+      // 3. Mascot Customization
+      if (DOM.mascotNameLabel) {
+        DOM.mascotNameLabel.textContent = `✨ ${st.mascotName || 'น้องพาเที่ยว 360°'}`;
+      }
+      if (DOM.mascotAvatarDisplay) {
+        const iconVal = (st.mascotIcon || '🤖').trim();
+        if (/^(https?:\/\/|\.\/|\/)/i.test(iconVal)) {
+          DOM.mascotAvatarDisplay.innerHTML = `<img src="${escapeHtml(iconVal)}" alt="Mascot" class="w-full h-full object-cover" />`;
+        } else {
+          DOM.mascotAvatarDisplay.textContent = iconVal;
+        }
+      }
+
+      // 4. Feature Switches
+      if (DOM.weatherWidget) {
+        DOM.weatherWidget.classList.toggle('xl:flex', feat.weather !== false);
+        DOM.weatherWidget.classList.toggle('hidden', feat.weather === false);
+      }
+      if (DOM.mascotGuide) {
+        DOM.mascotGuide.classList.toggle('hidden', feat.mascot === false);
+      }
+      if (DOM.btnPassport) {
+        DOM.btnPassport.classList.toggle('sm:flex', feat.passport !== false);
+      }
+      if (DOM.btnMobilePassport) {
+        DOM.btnMobilePassport.classList.toggle('hidden', feat.passport === false);
+      }
+      if (DOM.btnCapturePostcard) {
+        DOM.btnCapturePostcard.classList.toggle('md:flex', feat.postcard !== false);
+      }
+      if (DOM.btnMobilePostcard) {
+        DOM.btnMobilePostcard.classList.toggle('hidden', feat.postcard === false);
+      }
+
+      // 5. Story Duration
+      AppState.storyDurationMs = Math.max(5, Number(st.storyDurationSec) || 12) * 1000;
+      ResponsiveManager.updateHudOffset();
+    }
+
+    /**
+     * Load External config.json or Fallback to DEFAULT_CONFIG
+     */
+    async function loadConfiguration() {
+      try {
+        const resp = await fetch('./config.json', { cache: 'no-store' });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && Array.isArray(data.scenes) && data.scenes.length > 0) {
+            return data;
+          }
+        }
+      } catch (_) {}
+      return structuredClone(DEFAULT_CONFIG);
+    }
+
+    /**
+     * Parse Deep Link Parameters (?scene=...&yaw=...&pitch=...&hfov=...)
+     */
+    function parseDeepLinkParams() {
+      const params = new URLSearchParams(window.location.search);
+      const scene = params.get('scene');
+      if (!scene) return null;
+      return {
+        scene,
+        yaw: params.has('yaw') ? parseFloat(params.get('yaw')) : null,
+        pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : null,
+        hfov: params.has('hfov') ? parseFloat(params.get('hfov')) : null
+      };
+    }
+
+    /**
+     * Build Pannellum Scene Configuration
+     */
+    function buildPannellumScenes(scenes) {
+      const pnlmScenes = {};
+      const nadirUrl = AppState.config?.settings?.nadirPatchUrl?.trim() || '';
+
+      scenes.forEach((scene) => {
+        const mappedHotspots = (scene.hotSpots || []).map((hs, hsIndex) => {
+          if (hs.type === 'scene') {
+            return {
+              pitch: hs.pitch,
+              yaw: hs.yaw,
+              type: 'custom',
+              cssClass: 'custom-scene-hotspot',
+              createTooltipFunc: (div) => {
+                div.innerHTML = `
+                  <i class="fa-solid fa-arrow-up text-lg"></i>
+                  <div class="hotspot-tooltip-badge">🚶 ${escapeHtml(hs.text || 'ไปยังจุดถัดไป')}</div>
+                `;
+              },
+              clickHandlerFunc: (e) => {
+                if (AppState.isAdminMode && e?.altKey) {
+                  openCreateHotspotModal(hs.pitch, hs.yaw, hsIndex);
+                  return;
+                }
+                if (hs.targetSceneId && getSceneById(hs.targetSceneId)) {
+                  SoundFX.warp();
+                  AppState.preserveViewOverride = {
+                    yaw: hs.targetYaw ?? undefined,
+                    pitch: hs.targetPitch ?? undefined,
+                    hfov: hs.targetHfov ?? undefined
+                  };
+                  switchScene(hs.targetSceneId);
+                } else {
+                  Swal.fire({
+                    icon: 'warning',
+                    title: 'ไม่พบสถานที่ปลายทาง',
+                    text: 'หมุดนี้อาจชี้ไปยังสถานที่ที่ถูกลบไปแล้ว'
+                  });
+                }
+              }
+            };
+          } else {
+            return {
+              pitch: hs.pitch,
+              yaw: hs.yaw,
+              type: 'custom',
+              cssClass: 'custom-info-hotspot',
+              createTooltipFunc: (div) => {
+                div.innerHTML = `
+                  <i class="fa-solid fa-circle-info text-base"></i>
+                  <div class="hotspot-tooltip-badge">ℹ️ ${escapeHtml(hs.title || hs.text || 'รายละเอียด')}</div>
+                `;
+              },
+              clickHandlerFunc: (e) => {
+                if (AppState.isAdminMode && e?.altKey) {
+                  openCreateHotspotModal(hs.pitch, hs.yaw, hsIndex);
+                  return;
+                }
+                openInfoHotspotModal(hs);
+              }
+            };
+          }
+        });
+
+        // Phase 8: Optional Tripod Nadir Patch Logo at Pitch -90°
+        if (nadirUrl) {
+          mappedHotspots.push({
+            pitch: -90,
+            yaw: 0,
+            type: 'custom',
+            cssClass: 'nadir-patch-hotspot',
+            createTooltipFunc: (div) => {
+              div.innerHTML = `<img src="${escapeHtml(nadirUrl)}" alt="Nadir Logo" />`;
+            }
+          });
+        }
+
+        pnlmScenes[scene.id] = {
+          title: scene.title,
+          type: 'equirectangular',
+          panorama: scene.imageUrl,
+          yaw: scene.yaw ?? 0,
+          pitch: scene.pitch ?? 0,
+          hfov: scene.hfov ?? 100,
+          minHfov: 45,
+          maxHfov: 120,
+          autoLoad: true,
+          hotSpots: mappedHotspots
+        };
+      });
+
+      return pnlmScenes;
+    }
+
+    /**
+     * Initialize or Re-initialize Pannellum Viewer
+     */
+    function initViewer(config) {
+      if (AppState.viewer) {
+        try {
+          AppState.viewer.destroy();
+        } catch (_) {}
+      }
+
+      const firstScene = getSceneById(AppState.currentSceneId) || config.scenes[0];
+      const pnlmScenes = buildPannellumScenes(config.scenes);
+
+      // Apply DeepLink or View Override on initial load
+      if (AppState.deepLinkOverride && AppState.deepLinkOverride.scene === firstScene.id) {
+        if (Number.isFinite(AppState.deepLinkOverride.yaw)) pnlmScenes[firstScene.id].yaw = AppState.deepLinkOverride.yaw;
+        if (Number.isFinite(AppState.deepLinkOverride.pitch)) pnlmScenes[firstScene.id].pitch = AppState.deepLinkOverride.pitch;
+        if (Number.isFinite(AppState.deepLinkOverride.hfov)) pnlmScenes[firstScene.id].hfov = AppState.deepLinkOverride.hfov;
+      } else if (AppState.preserveViewOverride) {
+        if (Number.isFinite(AppState.preserveViewOverride.yaw)) pnlmScenes[firstScene.id].yaw = AppState.preserveViewOverride.yaw;
+        if (Number.isFinite(AppState.preserveViewOverride.pitch)) pnlmScenes[firstScene.id].pitch = AppState.preserveViewOverride.pitch;
+        if (Number.isFinite(AppState.preserveViewOverride.hfov)) pnlmScenes[firstScene.id].hfov = AppState.preserveViewOverride.hfov;
+      }
+
+      showLoading('กำลังโหลดภาพ 360 องศา...');
+
+      AppState.viewer = pannellum.viewer('panorama', {
+        default: {
+          firstScene: firstScene.id,
+          sceneFadeDuration: 700,
+          autoLoad: true,
+          compass: false
+        },
+        scenes: pnlmScenes
+      });
+
+      AppState.viewer.on('load', () => {
+        hideLoading();
+        const activeId = AppState.viewer.getScene() || AppState.currentSceneId;
+        AppState.currentSceneId = activeId;
+        const curScene = getSceneById(activeId);
+
+        let targetHfov = curScene?.hfov ?? 100;
+        if (AppState.deepLinkOverride && AppState.deepLinkOverride.scene === activeId && Number.isFinite(AppState.deepLinkOverride.hfov)) {
+          targetHfov = AppState.deepLinkOverride.hfov;
+          AppState.deepLinkOverride = null;
+        } else if (AppState.preserveViewOverride) {
+          if (Number.isFinite(AppState.preserveViewOverride.yaw)) AppState.viewer.setYaw(AppState.preserveViewOverride.yaw, false);
+          if (Number.isFinite(AppState.preserveViewOverride.pitch)) AppState.viewer.setPitch(AppState.preserveViewOverride.pitch, false);
+          if (Number.isFinite(AppState.preserveViewOverride.hfov)) targetHfov = AppState.preserveViewOverride.hfov;
+          AppState.preserveViewOverride = null;
+        }
+
+        triggerFlyInTransition(targetHfov);
+        updateHeaderInfo(activeId);
+        highlightActiveThumbnail(activeId);
+        highlightActiveMapMarker(activeId);
+        syncAudioGuideForScene(curScene);
+        recordPassportVisit(activeId);
+        updateMascotContext(curScene);
+        fetchLiveWeather(curScene);
+
+        // Keep Auto-Rotate active across scene transitions
+        if (AppState.isAutoRotating) {
+          AppState.viewer.startAutoRotate(AppState.config?.autoRotateSpeed ?? -2.0);
+        }
+      });
+
+      AppState.viewer.on('error', (errMsg) => {
+        hideLoading();
+        handleViewerLoadError(errMsg);
+      });
+
+      AppState.viewer.on('mousedown', () => {
+        cancelFlyInTransition();
+        if (AppState.isAutoRotating) {
+          AppState.isAutoRotating = false;
+          updateAutoRotateBtnUI();
+        }
+      });
+
+      AppState.viewer.on('touchstart', () => {
+        cancelFlyInTransition();
+        if (AppState.isAutoRotating) {
+          AppState.isAutoRotating = false;
+          updateAutoRotateBtnUI();
+        }
+      });
+    }
+
+    function switchScene(sceneId) {
+      const target = getSceneById(sceneId);
+      if (!target || !AppState.viewer) return;
+      AppState.currentSceneId = sceneId;
+      showLoading(`กำลังเดินทางไปยัง "${target.title}"...`);
+      const ov = AppState.preserveViewOverride;
+      AppState.viewer.loadScene(
+        sceneId,
+        ov?.pitch ?? target.pitch ?? 0,
+        ov?.yaw ?? target.yaw ?? 0,
+        ov?.hfov ?? target.hfov ?? 100
+      );
+    }
+
+    function reloadAllViewsPreservingCamera() {
+      if (AppState.viewer) {
+        AppState.preserveViewOverride = {
+          yaw: AppState.viewer.getYaw(),
+          pitch: AppState.viewer.getPitch(),
+          hfov: AppState.viewer.getHfov()
+        };
+      }
+      populateVillageFilter();
+      renderSceneList();
+      initViewer(AppState.config);
+      renderMapMarkers();
+    }
+
+    /**
+     * Fly-In Camera Transition
+     */
+    function triggerFlyInTransition(targetHfov = 100) {
+      cancelFlyInTransition();
+      if (!AppState.viewer) return;
+      const startHfov = Math.min(120, targetHfov + 18);
+      if (Math.abs(startHfov - targetHfov) < 2) return;
+
+      AppState.viewer.setHfov(startHfov, false);
+      const startTime = performance.now();
+      const duration = 650;
+
+      const step = (now) => {
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const current = startHfov + (targetHfov - startHfov) * eased;
+        if (AppState.viewer) AppState.viewer.setHfov(current, false);
+        if (t < 1) {
+          AppState.flyInAnimFrame = requestAnimationFrame(step);
+        } else {
+          AppState.flyInAnimFrame = null;
+        }
+      };
+      AppState.flyInAnimFrame = requestAnimationFrame(step);
+    }
+
+    function cancelFlyInTransition() {
+      if (AppState.flyInAnimFrame) {
+        cancelAnimationFrame(AppState.flyInAnimFrame);
+        AppState.flyInAnimFrame = null;
+      }
+    }
+
+    /**
+     * Loading & CORS/Asset Error Handling (Phase 5)
+     */
+    function showLoading(text = 'กำลังโหลดภาพ 360 องศา...') {
+      if (DOM.loadingText) DOM.loadingText.textContent = text;
+      DOM.loadingOverlay?.classList.remove('hidden', 'opacity-0');
+    }
+
+    function hideLoading() {
+      DOM.loadingOverlay?.classList.add('opacity-0');
+      setTimeout(() => {
+        DOM.loadingOverlay?.classList.add('hidden');
+      }, 280);
+    }
+
+    function handleViewerLoadError(errMsg) {
+      const scene = getSceneById(AppState.currentSceneId);
+      Swal.fire({
+        icon: 'error',
+        title: 'ไม่สามารถแสดงผลภาพ 360° ได้',
+        html: `
+          <div class="text-left text-xs sm:text-sm space-y-2">
+            <p class="text-rose-300 font-semibold">รายละเอียด: ${escapeHtml(String(errMsg || 'ไม่สามารถเข้าถึงไฟล์ภาพได้'))}</p>
+            <div class="bg-slate-800/80 p-3 rounded-xl space-y-1 text-slate-300">
+              <p class="font-bold text-amber-300">แนวทางแก้ไข:</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>หากใช้ลิงก์ภาพจากเว็บอื่น (เช่น Google Drive) อาจติดสิทธิ์ความปลอดภัย <b>CORS</b> ให้นำไฟล์ภาพมาไว้ในโฟลเดอร์ <code>./images/</code> ของเว็บนี้</li>
+                <li>หากเปิดบนมือถือและภาพมีขนาดใหญ่เกิน 8K ให้ย่อขนาดใน Insta360 Studio เป็น <b>4096×2048 px</b></li>
+                <li>หรือกดปุ่มด้านล่างเพื่อเลือกไฟล์ <code>.jpg</code> จากเครื่องมาทดสอบทันที</li>
+              </ul>
+            </div>
+            <p class="text-[11px] text-slate-400 break-all">URL: ${escapeHtml(scene?.imageUrl || '-')}</p>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: '📂 เปิดไฟล์ภาพจากเครื่อง',
+        cancelButtonText: 'ปิดหน้าต่าง',
+        confirmButtonColor: '#0ea5e9'
+      }).then((res) => {
+        if (res.isConfirmed) DOM.localFileInput?.click();
+      });
+    }
+
+    /**
+     * Update Top Header, Badges, GPS Distance & Admin Hotspot Counter
+     */
+    function updateHeaderInfo(sceneId) {
+      const scene = getSceneById(sceneId);
+      if (!scene) return;
+      const catMeta = POI_CATEGORIES[scene.category] || POI_CATEGORIES.tourism;
+
+      if (DOM.tambonBadgeText) DOM.tambonBadgeText.textContent = AppState.config?.tambonName || 'ตำบล';
+      if (DOM.sceneTitle) DOM.sceneTitle.textContent = scene.title;
+      if (DOM.sceneVillageBadge) DOM.sceneVillageBadge.textContent = scene.village || '';
+      if (DOM.sceneCategoryBadge) {
+        DOM.sceneCategoryBadge.textContent = `${catMeta.emoji} ${catMeta.label}`;
+      }
+      if (DOM.categoryAccentStrip) {
+        DOM.categoryAccentStrip.className = `h-1.5 w-full bg-gradient-to-r ${catMeta.accent}`;
+      }
+      if (DOM.adminHotspotCount) {
+        DOM.adminHotspotCount.textContent = String((scene.hotSpots || []).length);
+      }
+
+      updateGpsDistancePill(scene);
+    }
+
+    /**
+     * Info Hotspot Modal (Phase 2)
+     */
+    function openInfoHotspotModal(hs) {
+      SoundFX.click();
+      const hasImg = Boolean(hs.imageUrl);
+      const hasYt = Boolean(hs.youtubeId);
+      const hasMaps = Boolean(hs.googleMapsUrl);
+      const hasExt = Boolean(hs.externalUrl);
+
+      let mediaHtml = '';
+      if (hasImg) {
+        mediaHtml += `
+          <img src="${escapeHtml(hs.imageUrl)}" alt="${escapeHtml(hs.title || '')}"
+               onerror="this.style.display='none'"
+               class="w-full max-h-56 object-cover rounded-xl mb-3 border border-white/10" />
+        `;
+      }
+      if (hasYt) {
+        mediaHtml += `
+          <div class="aspect-video w-full rounded-xl overflow-hidden mb-3 border border-white/10">
+            <iframe class="w-full h-full" src="https://www.youtube.com/embed/${encodeURIComponent(hs.youtubeId)}"
+                    title="YouTube video" frameborder="0" allowfullscreen></iframe>
+          </div>
+        `;
+      }
+
+      let linksHtml = '';
+      if (hasMaps || hasExt) {
+        linksHtml += '<div class="flex flex-wrap gap-2 mt-4 pt-3 border-t border-white/10">';
+        if (hasMaps) {
+          linksHtml += `
+            <a href="${escapeHtml(hs.googleMapsUrl)}" target="_blank" rel="noopener noreferrer"
+               class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-map-location-dot"></i>นำทาง Google Maps
+            </a>
+          `;
+        }
+        if (hasExt) {
+          linksHtml += `
+            <a href="${escapeHtml(hs.externalUrl)}" target="_blank" rel="noopener noreferrer"
+               class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i>${escapeHtml(hs.externalLabel || 'ดูข้อมูลเพิ่มเติม')}
+            </a>
+          `;
+        }
+        linksHtml += '</div>';
+      }
+
+      Swal.fire({
+        title: escapeHtml(hs.title || hs.text || 'ข้อมูลสถานที่'),
+        width: 'min(94vw, 34rem)',
+        html: `
+          <div class="text-left text-xs sm:text-sm leading-relaxed">
+            ${mediaHtml}
+            <p class="text-slate-200 whitespace-pre-line">${escapeHtml(hs.text || '')}</p>
+            ${linksHtml}
+          </div>
+        `,
+        confirmButtonText: 'ปิดหน้าต่าง',
+        confirmButtonColor: '#0ea5e9'
+      });
+    }
+
+    /**
+     * Deep Linking Share URL Generator (Phase 2)
+     */
+    function shareCurrentView() {
+      SoundFX.click();
+      if (!AppState.viewer) return;
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('scene', AppState.currentSceneId);
+      url.searchParams.set('yaw', Math.round(AppState.viewer.getYaw()));
+      url.searchParams.set('pitch', Math.round(AppState.viewer.getPitch()));
+      url.searchParams.set('hfov', Math.round(AppState.viewer.getHfov()));
+
+      const shareUrl = url.toString();
+      copyTextFallback(shareUrl);
+
+      Swal.fire({
+        icon: 'success',
+        title: 'คัดลอกลิงก์มุมมองนี้แล้ว!',
+        html: `
+          <p class="text-xs text-slate-300 mb-2">ส่งลิงก์นี้ให้ผู้อื่นเพื่อเปิดตรงมายังสถานที่และมุมกล้องปัจจุบันได้ทันที:</p>
+          <input type="text" readonly value="${escapeHtml(shareUrl)}"
+                 onclick="this.select()"
+                 class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-sky-300" />
+        `,
+        confirmButtonText: 'ตกลง',
+        confirmButtonColor: '#0ea5e9'
+      });
+    }
+
+    /**
+     * =========================================================
+     * LEAFLET GIS MAP & REAL-TIME RADAR CONE (PHASES 3 & 6)
+     * =========================================================
+     */
+    function initLeafletMap() {
+      const scenes = AppState.config?.scenes || [];
+      const first = getSceneById(AppState.currentSceneId) || scenes[0];
+      const centerLat = first?.lat ?? 14.4748;
+      const centerLng = first?.lng ?? 100.1185;
+
+      AppState.map = L.map('leafletMap', {
+        center: [centerLat, centerLng],
+        zoom: 16,
+        zoomControl: false
+      });
+
+      AppState.streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap'
+      }).addTo(AppState.map);
+
+      AppState.satelliteLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, attribution: '© Esri' }
+      );
+
+      renderTambonBoundary();
+      renderMapMarkers();
+
+      // Admin Click-to-Pick GPS Coordinates on Map
+      AppState.map.on('click', (e) => {
+        if (!AppState.isPickMapCoordMode) return;
+        AppState.isPickMapCoordMode = false;
+        const lat = Number(e.latlng.lat.toFixed(6));
+        const lng = Number(e.latlng.lng.toFixed(6));
+        if (AppState.pendingSceneDraft) {
+          AppState.pendingSceneDraft.lat = lat;
+          AppState.pendingSceneDraft.lng = lng;
+          const draft = AppState.pendingSceneDraft;
+          AppState.pendingSceneDraft = null;
+          openSceneFormModal(draft._editId || null, draft);
+        }
+      });
+    }
+
+    function renderTambonBoundary() {
+      if (!AppState.map) return;
+      if (AppState.boundaryLayer) {
+        AppState.map.removeLayer(AppState.boundaryLayer);
+        AppState.boundaryLayer = null;
+      }
+      const geojson = AppState.config?.tambonBoundary;
+      if (!geojson || !AppState.showBoundary) return;
+
+      AppState.boundaryLayer = L.geoJSON(geojson, {
+        style: (feature) => {
+          const c = feature?.properties?.color || '#38bdf8';
+          return {
+            color: c,
+            weight: 2.5,
+            opacity: 0.85,
+            fillColor: c,
+            fillOpacity: 0.12,
+            dashArray: '6, 4'
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          if (feature?.properties?.name) {
+            layer.bindTooltip(escapeHtml(feature.properties.name), {
+              permanent: false,
+              direction: 'center',
+              className: 'text-xs font-bold'
+            });
+          }
+        }
+      }).addTo(AppState.map);
+    }
+
+    function renderMapMarkers() {
+      if (!AppState.map) return;
+      Object.values(AppState.mapMarkers).forEach((m) => AppState.map.removeLayer(m));
+      AppState.mapMarkers = {};
+
+      const scenes = getFilteredScenes();
+      scenes.forEach((scene) => {
+        if (!Number.isFinite(scene.lat) || !Number.isFinite(scene.lng)) return;
+        const isActive = scene.id === AppState.currentSceneId;
+        const catMeta = POI_CATEGORIES[scene.category] || POI_CATEGORIES.tourism;
+
+        const iconHtml = `
+          <div style="
+            width: ${isActive ? 36 : 28}px;
+            height: ${isActive ? 36 : 28}px;
+            border-radius: 9999px;
+            background: ${isActive ? '#0ea5e9' : catMeta.color};
+            border: 3px solid #ffffff;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: ${isActive ? 15 : 12}px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+          ">${catMeta.emoji}</div>
+        `;
+
+        const marker = L.marker([scene.lat, scene.lng], {
+          icon: L.divIcon({
+            html: iconHtml,
+            className: '',
+            iconSize: [isActive ? 36 : 28, isActive ? 36 : 28],
+            iconAnchor: [isActive ? 18 : 14, isActive ? 18 : 14]
+          })
+        }).addTo(AppState.map);
+
+        marker.bindTooltip(`<b>${escapeHtml(scene.title)}</b><br/><small>${escapeHtml(scene.village || '')}</small>`, {
+          direction: 'top',
+          offset: [0, -14]
+        });
+
+        marker.on('click', () => {
+          if (AppState.isPickMapCoordMode) return;
+          if (scene.id !== AppState.currentSceneId) {
+            SoundFX.warp();
+            switchScene(scene.id);
+          }
+        });
+
+        AppState.mapMarkers[scene.id] = marker;
+      });
+    }
+
+    function highlightActiveMapMarker(sceneId) {
+      renderMapMarkers();
+      const scene = getSceneById(sceneId);
+      if (scene && AppState.map && Number.isFinite(scene.lat) && Number.isFinite(scene.lng)) {
+        AppState.map.panTo([scene.lat, scene.lng], { animate: true });
+      }
+    }
+
+    function updateRadarConeAndCompass() {
+      if (!AppState.viewer) return;
+      const scene = getSceneById(AppState.currentSceneId);
+      if (!scene) return;
+
+      const rawYaw = AppState.viewer.getYaw();
+      const hfov = AppState.viewer.getHfov();
+      const northOffset = scene.northOffset ?? 0;
+      const heading = ((rawYaw + northOffset) % 360 + 360) % 360;
+
+      if (DOM.compassNeedle) {
+        DOM.compassNeedle.style.transform = `rotate(${-heading - 45}deg)`;
+      }
+      if (DOM.compassHeadingText) {
+        DOM.compassHeadingText.textContent = `${Math.round(heading)}° ${getCardinalDirection(heading)}`;
+      }
+
+      if (!AppState.map || !Number.isFinite(scene.lat) || !Number.isFinite(scene.lng)) return;
+
+      const radiusMeters = 95;
+      const halfAngle = Math.max(20, Math.min(65, hfov / 2));
+      const steps = 14;
+      const points = [[scene.lat, scene.lng]];
+
+      const latRad = (scene.lat * Math.PI) / 180;
+      const degPerMeterLat = 1 / 111320;
+      const degPerMeterLng = 1 / (111320 * Math.cos(latRad));
+
+      for (let i = 0; i <= steps; i++) {
+        const angleDeg = heading - halfAngle + (i / steps) * (halfAngle * 2);
+        const angleRad = (angleDeg * Math.PI) / 180;
+        const dLat = Math.cos(angleRad) * radiusMeters * degPerMeterLat;
+        const dLng = Math.sin(angleRad) * radiusMeters * degPerMeterLng;
+        points.push([scene.lat + dLat, scene.lng + dLng]);
+      }
+
+      if (!AppState.radarConePolygon) {
+        AppState.radarConePolygon = L.polygon(points, {
+          color: '#38bdf8',
+          weight: 1.5,
+          fillColor: '#38bdf8',
+          fillOpacity: 0.28,
+          interactive: false
+        }).addTo(AppState.map);
+      } else {
+        AppState.radarConePolygon.setLatLngs(points);
+      }
+    }
+
+    function startOrientationSyncLoop() {
+      const loop = () => {
+        updateRadarConeAndCompass();
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+
+    /**
+     * View Mode & Mini-Map Controls
+     */
+    function setViewMode(mode) {
+      AppState.viewMode = mode;
+      document.body.classList.remove('view-360', 'view-split', 'view-map');
+      document.body.classList.add(mode);
+
+      document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-view-mode') === mode;
+        btn.classList.toggle('accent-gradient-bg', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('shadow', active);
+        btn.classList.toggle('opacity-75', !active);
+      });
+
+      const isFloatingMini = mode === 'view-360';
+      DOM.miniMapWindowBtns?.classList.toggle('hidden', !isFloatingMini);
+      if (!isFloatingMini && AppState.isMiniMapCollapsed) {
+        setMiniMapCollapsed(false);
+      }
+
+      setTimeout(() => {
+        if (AppState.map) AppState.map.invalidateSize();
+        if (AppState.viewer) AppState.viewer.resize();
+      }, 360);
+    }
+
+    function setMiniMapCollapsed(collapsed) {
+      AppState.isMiniMapCollapsed = collapsed;
+      DOM.mapContainerWrapper?.classList.toggle('mini-collapsed', collapsed);
+      DOM.btnExpandMiniMap?.classList.toggle('hidden', !collapsed);
+      DOM.mapControlsBar?.classList.toggle('hidden', collapsed);
+      if (!collapsed && AppState.map) {
+        setTimeout(() => AppState.map.invalidateSize(), 350);
+      }
+    }
+
+    function toggleMiniMapExpanded() {
+      AppState.isMiniMapExpanded = !AppState.isMiniMapExpanded;
+      DOM.mapContainerWrapper?.classList.toggle('mini-expanded', AppState.isMiniMapExpanded);
+      if (DOM.expandMapIcon) {
+        DOM.expandMapIcon.className = AppState.isMiniMapExpanded
+          ? 'fa-solid fa-down-left-and-up-right-to-center'
+          : 'fa-solid fa-up-right-and-down-left-from-center';
+      }
+      if (AppState.map) setTimeout(() => AppState.map.invalidateSize(), 350);
+    }
+
+    /**
+     * GPS Geolocation & Distance Calculation
+     */
+    function locateUserOnMap() {
+      if (!navigator.geolocation) {
+        Swal.fire({ icon: 'warning', title: 'อุปกรณ์ไม่รองรับ GPS' });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          AppState.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (AppState.map) {
+            if (AppState.userMarker) AppState.map.removeLayer(AppState.userMarker);
+            AppState.userMarker = L.circleMarker([AppState.userCoords.lat, AppState.userCoords.lng], {
+              radius: 8,
+              color: '#ffffff',
+              weight: 2.5,
+              fillColor: '#10b981',
+              fillOpacity: 1
+            }).addTo(AppState.map).bindPopup('ตำแหน่งปัจจุบันของคุณ');
+          }
+          const scene = getSceneById(AppState.currentSceneId);
+          updateGpsDistancePill(scene);
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'ระบุพิกัด GPS ของคุณเรียบร้อย',
+            showConfirmButton: false,
+            timer: 2000
+          });
+        },
+        () => {
+          Swal.fire({
+            icon: 'warning',
+            title: 'ไม่สามารถเข้าถึงพิกัด GPS ได้',
+            text: 'กรุณาอนุญาตการเข้าถึงตำแหน่ง (Location) และเปิดผ่าน HTTPS'
+          });
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function updateGpsDistancePill(scene) {
+      if (!DOM.gpsDistanceBadge || !scene) return;
+      if (!AppState.userCoords || !Number.isFinite(scene.lat) || !Number.isFinite(scene.lng)) {
+        DOM.gpsDistanceBadge.classList.add('hidden');
+        return;
+      }
+      const km = calculateHaversineKm(AppState.userCoords.lat, AppState.userCoords.lng, scene.lat, scene.lng);
+      const distLabel = km < 1 ? `${Math.round(km * 1000)} เมตร` : `${km.toFixed(2)} กม.`;
+      if (DOM.gpsDistanceText) DOM.gpsDistanceText.textContent = `ห่างจากคุณ ${distLabel}`;
+      if (DOM.gpsNavigateLink) {
+        DOM.gpsNavigateLink.href = `https://www.google.com/maps/dir/?api=1&destination=${scene.lat},${scene.lng}`;
+      }
+      DOM.gpsDistanceBadge.classList.remove('hidden');
+    }
+
+    /**
+     * =========================================================
+     * SCENE FILTERING & THUMBNAIL DRAWER (PHASES 1 & 6)
+     * =========================================================
+     */
+    function populateVillageFilter() {
+      if (!DOM.villageFilterSelect) return;
+      const currentVal = DOM.villageFilterSelect.value || 'all';
+      const villages = [...new Set((AppState.config?.scenes || []).map((s) => s.village).filter(Boolean))];
+      DOM.villageFilterSelect.innerHTML = '<option value="all">ทุกหมู่บ้าน</option>';
+      villages.forEach((v) => {
+        const opt = document.createElement('option');
+        opt.value = v;
+        opt.textContent = v;
+        DOM.villageFilterSelect.appendChild(opt);
+      });
+      if ([...DOM.villageFilterSelect.options].some((o) => o.value === currentVal)) {
+        DOM.villageFilterSelect.value = currentVal;
+      }
+    }
+
+    function getFilteredScenes() {
+      const scenes = AppState.config?.scenes || [];
+      const query = (DOM.sceneSearchInput?.value || '').trim().toLowerCase();
+      const village = DOM.villageFilterSelect?.value || 'all';
+      const category = DOM.categoryFilterSelect?.value || 'all';
+
+      return scenes.filter((s) => {
+        const matchQuery = !query ||
+          s.title.toLowerCase().includes(query) ||
+          (s.village || '').toLowerCase().includes(query) ||
+          (s.description || '').toLowerCase().includes(query);
+        const matchVillage = village === 'all' || s.village === village;
+        const matchCat = category === 'all' || s.category === category;
+        return matchQuery && matchVillage && matchCat;
+      });
+    }
+
+    function renderSceneList() {
+      if (!DOM.sceneThumbList) return;
+      const filtered = getFilteredScenes();
+      if (DOM.sceneCountLabel) DOM.sceneCountLabel.textContent = `${filtered.length} จุด`;
+
+      DOM.sceneThumbList.innerHTML = '';
+      if (filtered.length === 0) {
+        DOM.sceneThumbList.innerHTML = `
+          <div class="w-full py-4 text-center text-xs opacity-75">
+            ไม่พบสถานที่ที่ตรงกับเงื่อนไขการค้นหา
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((scene) => {
+        const isActive = scene.id === AppState.currentSceneId;
+        const catMeta = POI_CATEGORIES[scene.category] || POI_CATEGORIES.tourism;
+        const visited = AppState.visitedScenes.has(scene.id);
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.sceneCardId = scene.id;
+        card.className = `group relative flex-shrink-0 w-36 sm:w-44 h-20 sm:h-24 rounded-xl overflow-hidden border-2 transition text-left cursor-pointer ${
+          isActive ? 'border-sky-400 ring-2 ring-sky-400/50 scale-[1.02]' : 'border-white/15 opacity-85 hover:opacity-100'
+        }`;
+
+        card.innerHTML = `
+          <img src="${escapeHtml(scene.imageUrl)}" alt="${escapeHtml(scene.title)}"
+               onerror="this.src='https://placehold.co/320x180/0f172a/38bdf8?text=360+View'"
+               class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent"></div>
+          <div class="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between">
+            <span class="px-1.5 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-bold">
+              ${catMeta.emoji}
+            </span>
+            ${visited ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-500 text-white text-[9px] font-bold">✓ เยี่ยมชมแล้ว</span>' : ''}
+          </div>
+          <div class="absolute bottom-1.5 left-2 right-2 text-white">
+            <div class="text-[11px] sm:text-xs font-bold truncate leading-tight">${escapeHtml(scene.title)}</div>
+            <div class="text-[9px] text-slate-300 truncate">${escapeHtml(scene.village || '')}</div>
+          </div>
+        `;
+
+        card.addEventListener('click', () => {
+          if (scene.id !== AppState.currentSceneId) {
+            SoundFX.warp();
+            switchScene(scene.id);
+          }
+        });
+
+        DOM.sceneThumbList.appendChild(card);
+      });
+    }
+
+    function highlightActiveThumbnail(sceneId) {
+      document.querySelectorAll('[data-scene-card-id]').forEach((el) => {
+        const active = el.getAttribute('data-scene-card-id') === sceneId;
+        el.classList.toggle('border-sky-400', active);
+        el.classList.toggle('ring-2', active);
+        el.classList.toggle('ring-sky-400/50', active);
+        el.classList.toggle('opacity-85', !active);
+        if (active) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      });
+    }
+
+    /**
+     * =========================================================
+     * AUDIO GUIDE & TAMBON SUMMARY (PHASES 5 & 6)
+     * =========================================================
+     */
+    function syncAudioGuideForScene(scene) {
+      AppState.audioPlayer.pause();
+      AppState.isAudioPlaying = false;
+      updateAudioBtnUI();
+
+      if (scene?.audioUrl) {
+        AppState.audioPlayer.src = scene.audioUrl;
+        DOM.btnAudioGuide?.classList.remove('hidden');
+      } else {
+        AppState.audioPlayer.removeAttribute('src');
+        DOM.btnAudioGuide?.classList.add('hidden');
+      }
+    }
+
+    function toggleAudioGuide() {
+      if (!AppState.audioPlayer.src) return;
+      if (AppState.isAudioPlaying) {
+        AppState.audioPlayer.pause();
+        AppState.isAudioPlaying = false;
+      } else {
+        AppState.audioPlayer.play().then(() => {
+          AppState.isAudioPlaying = true;
+          updateAudioBtnUI();
+        }).catch(() => {
+          Swal.fire({ icon: 'warning', title: 'ไม่สามารถเล่นไฟล์เสียงได้', text: 'โปรดตรวจสอบลิงก์ไฟล์ .mp3' });
+        });
+      }
+      updateAudioBtnUI();
+    }
+
+    function updateAudioBtnUI() {
+      if (!DOM.audioGuideIcon) return;
+      DOM.audioGuideIcon.className = AppState.isAudioPlaying
+        ? 'fa-solid fa-volume-high text-emerald-400 animate-pulse'
+        : 'fa-solid fa-volume-xmark text-emerald-500';
+    }
+
+    function openTambonSummaryModal() {
+      const scenes = AppState.config?.scenes || [];
+      const contact = AppState.config?.settings?.contact || {};
+      const byCategory = {};
+      const byVillage = {};
+      scenes.forEach((s) => {
+        byCategory[s.category] = (byCategory[s.category] || 0) + 1;
+        const v = s.village || 'ไม่ระบุหมู่บ้าน';
+        byVillage[v] = (byVillage[v] || 0) + 1;
+      });
+
+      const catRows = Object.entries(POI_CATEGORIES).map(([k, meta]) => `
+        <div class="flex items-center justify-between text-xs py-1 border-b border-white/10">
+          <span>${meta.emoji} ${meta.label}</span>
+          <span class="font-bold text-sky-300">${byCategory[k] || 0} จุด</span>
+        </div>
+      `).join('');
+
+      const vilRows = Object.entries(byVillage).map(([v, count]) => `
+        <div class="flex items-center justify-between text-xs py-1 border-b border-white/10">
+          <span>${escapeHtml(v)}</span>
+          <span class="font-bold text-emerald-300">${count} จุด</span>
+        </div>
+      `).join('');
+
+      const contactBadges = [];
+      if (contact.phone) {
+        contactBadges.push(`<a href="tel:${escapeHtml(contact.phone)}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/25 border border-emerald-400/40 text-emerald-300 text-xs font-semibold"><i class="fa-solid fa-phone mr-1"></i>${escapeHtml(contact.phone)}</a>`);
+      }
+      if (contact.line) {
+        contactBadges.push(`<span class="px-2.5 py-1.5 rounded-xl bg-green-600/25 border border-green-400/40 text-green-300 text-xs font-semibold"><i class="fa-brands fa-line mr-1"></i>${escapeHtml(contact.line)}</span>`);
+      }
+      if (contact.facebook) {
+        contactBadges.push(`<a href="${escapeHtml(contact.facebook)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-sky-600/25 border border-sky-400/40 text-sky-300 text-xs font-semibold"><i class="fa-brands fa-facebook mr-1"></i>Facebook</a>`);
+      }
+      if (contact.website) {
+        contactBadges.push(`<a href="${escapeHtml(contact.website)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-amber-600/25 border border-amber-400/40 text-amber-300 text-xs font-semibold"><i class="fa-solid fa-globe mr-1"></i>เว็บไซต์</a>`);
+      }
+
+      Swal.fire({
+        title: `📊 สรุปข้อมูล${escapeHtml(AppState.config?.tambonName || 'ตำบล')}`,
+        width: 'min(92vw, 32rem)',
+        html: `
+          <div class="text-left space-y-4 max-h-[65dvh] overflow-y-auto admin-modal-scroll pr-1">
+            <div class="bg-slate-800/80 rounded-2xl p-3 flex items-center justify-between">
+              <span class="text-xs text-slate-300">จำนวนภาพ 360° ทั้งหมดในระบบ</span>
+              <span class="text-lg font-extrabold text-amber-400">${scenes.length} สถานที่</span>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-300 mb-1">แยกตามหมวดหมู่สถานที่</div>
+              ${catRows}
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-300 mb-1">แยกตามพื้นที่หมู่บ้าน</div>
+              ${vilRows}
+            </div>
+            ${contactBadges.length ? `
+              <div>
+                <div class="text-xs font-bold text-slate-300 mb-1.5">ช่องทางติดต่อหน่วยงาน</div>
+                <div class="flex flex-wrap gap-1.5">${contactBadges.join('')}</div>
+              </div>
+            ` : ''}
+          </div>
+        `,
+        confirmButtonText: 'ปิด',
+        confirmButtonColor: '#0ea5e9'
+      });
+    }
+
+    function openSingleSceneQrModal() {
+      const scene = getSceneById(AppState.currentSceneId);
+      if (!scene) return;
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('scene', scene.id);
+
+      Swal.fire({
+        title: '📱 ป้าย QR Code ประจำสถานที่',
+        html: `
+          <div class="flex flex-col items-center space-y-3">
+            <div id="singleQrBox" class="p-3 bg-white rounded-2xl shadow-lg"></div>
+            <div class="text-sm font-bold text-white">${escapeHtml(scene.title)}</div>
+            <div class="text-xs text-slate-400">${escapeHtml(scene.village || '')}</div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: '⬇️ ดาวน์โหลดรูปป้าย QR',
+        cancelButtonText: 'ปิด',
+        confirmButtonColor: '#0ea5e9',
+        didOpen: () => {
+          const box = document.getElementById('singleQrBox');
+          if (box && typeof QRCode !== 'undefined') {
+            new QRCode(box, { text: url.toString(), width: 180, height: 180 });
+          }
+        }
+      }).then((res) => {
+        if (res.isConfirmed) {
+          const qrCanvas = document.querySelector('#singleQrBox canvas');
+          if (!qrCanvas) return;
+          const card = document.createElement('canvas');
+          card.width = 480;
+          card.height = 600;
+          const ctx = card.getContext('2d');
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, card.width, card.height);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 20px Prompt, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(AppState.config?.tambonName || 'ตำบล', 240, 56);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(115, 90, 250, 250);
+          ctx.drawImage(qrCanvas, 130, 105, 220, 220);
+          ctx.font = 'bold 22px Prompt, sans-serif';
+          ctx.fillText(scene.title.slice(0, 30), 240, 405);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '16px Prompt, sans-serif';
+          ctx.fillText(scene.village || '', 240, 440);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillText('สแกนเพื่อชมสถานที่จริงแบบ 360°', 240, 510);
+
+          const link = document.createElement('a');
+          link.download = `qr_${scene.id}.png`;
+          link.href = card.toDataURL('image/png');
+          link.click();
+        }
+      });
+    }
+
+    /**
+     * =========================================================
+     * PHASE 7: STORY AUTO-TOUR, POSTCARD, PASSPORT, MASCOT & WEATHER
+     * =========================================================
+     */
+    function startStoryAutoTour() {
+      const playlist = getFilteredScenes();
+      if (playlist.length === 0) {
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'warning',
+          title: 'ไม่พบสถานที่ในตัวกรองปัจจุบันสำหรับนำเที่ยว',
+          showConfirmButton: false,
+          timer: 2500
+        });
+        return;
+      }
+
+      AppState.isStoryPlaying = true;
+      DOM.storyModeBar?.classList.remove('hidden');
+      ResponsiveManager.updateHudOffset();
+
+      let currentIdx = Math.max(0, playlist.findIndex((s) => s.id === AppState.currentSceneId));
+
+      const playStep = (idx) => {
+        if (!AppState.isStoryPlaying) return;
+        const target = playlist[idx % playlist.length];
+        if (DOM.storyCurrentTitle) DOM.storyCurrentTitle.textContent = `${idx + 1}/${playlist.length}: ${target.title}`;
+
+        if (DOM.storySegments) {
+          DOM.storySegments.innerHTML = playlist.map((_, i) => `
+            <div class="flex-1 h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div id="storySegFill_${i}" class="h-full bg-gradient-to-r from-rose-400 to-amber-300 transition-all duration-100"
+                   style="width: ${i < idx ? '100%' : '0%'};"></div>
+            </div>
+          `).join('');
+        }
+
+        AppState.isAutoRotating = true;
+        updateAutoRotateBtnUI();
+        if (target.id !== AppState.currentSceneId) {
+          switchScene(target.id);
+        } else if (AppState.viewer) {
+          AppState.viewer.startAutoRotate(AppState.config?.autoRotateSpeed ?? -2.0);
+        }
+
+        clearInterval(AppState.storyProgressInterval);
+        const startT = Date.now();
+        AppState.storyProgressInterval = setInterval(() => {
+          const pct = Math.min(100, ((Date.now() - startT) / AppState.storyDurationMs) * 100);
+          const bar = document.getElementById(`storySegFill_${idx}`);
+          if (bar) bar.style.width = `${pct}%`;
+          if (pct >= 100) {
+            clearInterval(AppState.storyProgressInterval);
+            playStep((idx + 1) % playlist.length);
+          }
+        }, 100);
+      };
+
+      playStep(currentIdx);
+    }
+
+    function stopStoryAutoTour() {
+      AppState.isStoryPlaying = false;
+      clearInterval(AppState.storyProgressInterval);
+      DOM.storyModeBar?.classList.add('hidden');
+      ResponsiveManager.updateHudOffset();
+    }
+
+    function captureVirtualPostcard() {
+      SoundFX.click();
+      if (!AppState.viewer) return;
+      const scene = getSceneById(AppState.currentSceneId);
+      try {
+        const renderer = AppState.viewer.getRenderer();
+        const canvas = renderer.render(
+          (AppState.viewer.getPitch() * Math.PI) / 180,
+          (AppState.viewer.getYaw() * Math.PI) / 180,
+          (AppState.viewer.getHfov() * Math.PI) / 180,
+          { returnImage: true }
+        );
+
+        const postcard = document.createElement('canvas');
+        postcard.width = 960;
+        postcard.height = 640;
+        const ctx = postcard.getContext('2d');
+
+        const grad = ctx.createLinearGradient(0, 0, 960, 640);
+        grad.addColorStop(0, '#0ea5e9');
+        grad.addColorStop(1, '#10b981');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 960, 640);
+
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, 24, 24, 912, 490);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(24, 514, 912, 102);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 18px Prompt, sans-serif';
+          ctx.fillText(`📍 ${AppState.config?.tambonName || 'ตำบล'} • ${scene?.village || ''}`, 46, 550);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 26px Prompt, sans-serif';
+          ctx.fillText((scene?.title || '').slice(0, 44), 46, 588);
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = '16px Prompt, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(new Date().toLocaleDateString('th-TH'), 912, 585);
+
+          const dataUrl = postcard.toDataURL('image/png');
+          Swal.fire({
+            title: '📸 โปสการ์ดที่ระลึก 360°',
+            width: 'min(94vw, 38rem)',
+            html: `<img src="${dataUrl}" class="w-full rounded-xl border border-white/15 shadow-lg" />`,
+            showCancelButton: true,
+            confirmButtonText: '⬇️ ดาวน์โหลดโปสการ์ด',
+            cancelButtonText: 'ปิด',
+            confirmButtonColor: '#10b981'
+          }).then((res) => {
+            if (res.isConfirmed) {
+              const a = document.createElement('a');
+              a.download = `postcard_${scene?.id || '360'}.png`;
+              a.href = dataUrl;
+              a.click();
+            }
+          });
+        };
+        img.src = canvas;
+      } catch (_) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'ไม่สามารถบันทึกภาพจากลิงก์ภายนอกได้',
+          text: 'ภาพตัวอย่างจากโดเมนอื่นติดสิทธิ์ความปลอดภัยของเบราว์เซอร์ เมื่อใช้ภาพจากโฟลเดอร์ ./images/ ของเว็บคุณเองจะถ่ายโปสการ์ดได้ทันทีครับ'
+        });
+      }
+    }
+
+    function recordPassportVisit(sceneId) {
+      if (!sceneId) return;
+      const total = AppState.config?.scenes?.length || 0;
+      const wasCompleted = AppState.visitedScenes.size >= total && total > 0;
+      AppState.visitedScenes.add(sceneId);
+      const count = AppState.visitedScenes.size;
+
+      if (DOM.passportProgressText) {
+        DOM.passportProgressText.textContent = `${count}/${total}`;
+      }
+      renderSceneList();
+
+      if (!wasCompleted && count === total && total > 1 && AppState.config?.settings?.features?.passport !== false) {
+        SoundFX.stamp();
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+        }
+      }
+    }
+
+    function openPassportModal() {
+      SoundFX.click();
+      const scenes = AppState.config?.scenes || [];
+      const rows = scenes.map((s) => {
+        const done = AppState.visitedScenes.has(s.id);
+        return `
+          <div class="flex items-center justify-between p-2.5 rounded-xl border ${done ? 'bg-emerald-500/15 border-emerald-400/40' : 'bg-slate-900 border-white/10'} text-xs">
+            <div class="text-left min-w-0 pr-2">
+              <div class="font-bold text-white truncate">${escapeHtml(s.title)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(s.village || '')}</div>
+            </div>
+            <span class="px-2 py-1 rounded-lg font-bold flex-shrink-0 ${done ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-slate-400'}">
+              ${done ? '🏅 ประทับตราแล้ว' : 'ยังไม่เยี่ยมชม'}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      Swal.fire({
+        title: `🏅 สมุดสะสมตราประทับ (${AppState.visitedScenes.size}/${scenes.length})`,
+        width: 'min(92vw, 30rem)',
+        html: `<div class="space-y-2 max-h-72 overflow-y-auto admin-modal-scroll pr-1">${rows}</div>`,
+        confirmButtonText: 'เยี่ยมเลย!',
+        confirmButtonColor: '#10b981'
+      });
+    }
+
+    function updateMascotContext(scene) {
+      if (!DOM.mascotMessage || !scene) return;
+      DOM.mascotMessage.textContent = scene.description || `ยินดีต้อนรับสู่ ${scene.title} ครับ!`;
+    }
+
+    async function fetchLiveWeather(scene) {
+      if (!scene || !Number.isFinite(scene.lat) || !Number.isFinite(scene.lng)) return;
+      try {
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${scene.lat}&longitude=${scene.lng}&current_weather=true`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const temp = data?.current_weather?.temperature;
+        if (Number.isFinite(temp) && DOM.weatherTemp) {
+          DOM.weatherTemp.textContent = `${Math.round(temp)}°C`;
+        }
+      } catch (_) {}
+    }
+
+    /**
+     * =========================================================
+     * PHASE 4 & 8: ADMIN MODE, HOTSPOT PICKER, SCENE MANAGER & PRO SETTINGS
+     * =========================================================
+     */
+    function pushUndoSnapshot() {
+      if (!AppState.config) return;
+      try {
+        AppState.undoStack.push(structuredClone(AppState.config));
+        if (AppState.undoStack.length > 15) AppState.undoStack.shift();
+        if (DOM.btnAdminUndo) DOM.btnAdminUndo.disabled = false;
+      } catch (_) {}
+    }
+
+    function performAdminUndo() {
+      if (!AppState.undoStack.length) return;
+      AppState.config = AppState.undoStack.pop();
+      if (DOM.btnAdminUndo) DOM.btnAdminUndo.disabled = AppState.undoStack.length === 0;
+      if (!getSceneById(AppState.currentSceneId)) {
+        AppState.currentSceneId = AppState.config.scenes[0]?.id;
+      }
+      markAdminDirty(true);
+      applySystemSettings();
+      updateHeaderInfo(AppState.currentSceneId);
+      reloadAllViewsPreservingCamera();
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'info',
+        title: 'ย้อนกลับการแก้ไขล่าสุดแล้ว',
+        showConfirmButton: false,
+        timer: 1800
+      });
+    }
+
+    function markAdminDirty(isDirty = true) {
+      AppState.hasUnsavedChanges = isDirty;
+      if (DOM.btnExportConfig) {
+        if (isDirty) DOM.btnExportConfig.classList.add('ring-2', 'ring-amber-300');
+        else DOM.btnExportConfig.classList.remove('ring-2', 'ring-amber-300');
+      }
+      if (isDirty && AppState.config) {
+        try {
+          const clean = {
+            ...AppState.config,
+            scenes: AppState.config.scenes.filter((s) => !String(s.imageUrl).startsWith('blob:'))
+          };
+          localStorage.setItem('tambon360_autodraft', JSON.stringify(clean));
+        } catch (_) {}
+      }
+    }
+
+    async function promptAdminLogin() {
+      if (AppState.isAdminMode) {
+        exitAdminMode();
+        return;
+      }
+      const savedHash = AppState.config?.settings?.adminPinHash || '';
+      const { value: pin } = await Swal.fire({
+        title: '🔐 เข้าสู่โหมดผู้ดูแลระบบ (Admin)',
+        input: 'password',
+        inputLabel: savedHash ? 'กรอกรหัส PIN ของผู้ดูแลระบบ' : 'กรอกรหัส PIN (ค่าเริ่มต้น: 1234)',
+        inputPlaceholder: '••••',
+        showCancelButton: true,
+        confirmButtonText: 'ปลดล็อก',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#f59e0b'
+      });
+
+      if (pin === undefined) return;
+      let isValid = false;
+      if (savedHash) {
+        const enteredHash = await sha256Hex(pin);
+        isValid = enteredHash === savedHash;
+      } else {
+        isValid = pin === AppState.adminPin;
+      }
+
+      if (isValid) {
+        AppState.isAdminMode = true;
+        DOM.adminToolbar?.classList.remove('hidden');
+        DOM.btnAdminToggle?.classList.add('ring-2', 'ring-amber-400');
+        if (DOM.adminStatusText) DOM.adminStatusText.textContent = 'Admin (เปิด)';
+        ResponsiveManager.updateHudOffset();
+
+        const hasDraft = Boolean(localStorage.getItem('tambon360_autodraft'));
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'success',
+          title: 'เปิดโหมดผู้ดูแลระบบแล้ว',
+          text: hasDraft ? 'มีแบบร่างที่บันทึกอัตโนมัติอยู่ในเครื่อง (กู้คืนได้ที่เมนู "ตั้งค่าระบบ")' : 'สามารถปักหมุด ตั้งทิศเหนือ และตั้งค่าระบบได้ทันที',
+          showConfirmButton: false,
+          timer: 3200
+        });
+      } else {
+        Swal.fire({ icon: 'error', title: 'รหัส PIN ไม่ถูกต้อง', confirmButtonColor: '#e11d48' });
+      }
+    }
+
+    function exitAdminMode() {
+      AppState.isAdminMode = false;
+      togglePickHotspotMode(false);
+      DOM.adminToolbar?.classList.add('hidden');
+      DOM.btnAdminToggle?.classList.remove('ring-2', 'ring-amber-400');
+      if (DOM.adminStatusText) DOM.adminStatusText.textContent = 'Admin';
+      ResponsiveManager.updateHudOffset();
+    }
+
+    function togglePickHotspotMode(forceState = null) {
+      AppState.isPickHotspotMode = forceState !== null ? forceState : !AppState.isPickHotspotMode;
+      const panoEl = document.getElementById('panorama');
+      if (AppState.isPickHotspotMode) {
+        DOM.btnPickHotspot?.classList.add('ring-2', 'ring-white', 'animate-pulse');
+        if (panoEl) panoEl.style.cursor = 'crosshair';
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'info',
+          title: 'โหมดปักหมุด: แตะ/คลิกนิ่งๆ บนจุดที่ต้องการในภาพ 360°',
+          showConfirmButton: false,
+          timer: 2600
+        });
+      } else {
+        DOM.btnPickHotspot?.classList.remove('ring-2', 'ring-white', 'animate-pulse');
+        if (panoEl) panoEl.style.cursor = '';
+      }
+    }
+
+    async function openCreateHotspotModal(pitch, yaw, editIndex = null) {
+      const currentScene = getSceneById(AppState.currentSceneId);
+      if (!currentScene) return;
+      const isEdit = editIndex !== null && currentScene.hotSpots?.[editIndex];
+      const existing = isEdit ? currentScene.hotSpots[editIndex] : null;
+
+      const otherScenes = (AppState.config?.scenes || []).filter((s) => s.id !== currentScene.id);
+      const sceneOptions = otherScenes.map((s) => `
+        <option value="${escapeHtml(s.id)}" ${existing?.targetSceneId === s.id ? 'selected' : ''}>
+          ${escapeHtml(s.title)} (${escapeHtml(s.village || s.id)})
+        </option>
+      `).join('');
+
+      const { value: hsData } = await Swal.fire({
+        title: isEdit ? '✏️ แก้ไขหมุด Hotspot' : '📍 สร้างหมุด Hotspot ใหม่',
+        width: 'min(94vw, 34rem)',
+        html: `
+          <div class="text-left space-y-3 text-xs sm:text-sm max-h-[65dvh] overflow-y-auto admin-modal-scroll pr-1">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Pitch (ก้ม-เงย)</label>
+                <input id="hsPitch" type="number" step="0.1" value="${Number(pitch).toFixed(1)}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Yaw (ซ้าย-ขวา)</label>
+                <input id="hsYaw" type="number" step="0.1" value="${Number(yaw).toFixed(1)}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">ประเภทหมุด</label>
+              <select id="hsType" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-white">
+                <option value="scene" ${(!existing || existing.type === 'scene') ? 'selected' : ''}>🚶 จุดเดินข้ามสถานที่ (Scene Hotspot)</option>
+                <option value="info" ${existing?.type === 'info' ? 'selected' : ''}>ℹ️ จุดแสดงข้อมูลสถานที่ (Info Hotspot)</option>
+              </select>
+            </div>
+
+            <!-- Scene Hotspot Fields -->
+            <div id="sceneHsFields" class="space-y-2.5 ${existing?.type === 'info' ? 'hidden' : ''}">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ข้อความป้ายบอกทาง</label>
+                <input id="hsSceneText" type="text" value="${escapeHtml(existing?.text || 'เดินไปยังจุดถัดไป')}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">สถานที่ปลายทาง</label>
+                <select id="hsTargetScene" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-white">
+                  ${sceneOptions || '<option value="">-- ยังไม่มีสถานที่อื่น --</option>'}
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">มุมหันปลายทาง (targetYaw)</label>
+                  <input id="hsTargetYaw" type="number" value="${existing?.targetYaw ?? 0}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">มุมก้ม-เงยปลายทาง (targetPitch)</label>
+                  <input id="hsTargetPitch" type="number" value="${existing?.targetPitch ?? 0}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Info Hotspot Fields -->
+            <div id="infoHsFields" class="space-y-2.5 ${existing?.type === 'info' ? '' : 'hidden'}">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">หัวข้อข้อมูล</label>
+                <input id="hsInfoTitle" type="text" value="${escapeHtml(existing?.title || '')}" placeholder="เช่น ประวัติวัด / จุดบริการประชาชน"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">รายละเอียด</label>
+                <textarea id="hsInfoText" rows="3" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white">${escapeHtml(existing?.text || '')}</textarea>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">URL รูปภาพขยาย (ถ้ามี)</label>
+                  <input id="hsInfoImg" type="text" value="${escapeHtml(existing?.imageUrl || '')}" placeholder="./images/detail.jpg"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">YouTube Video ID (เช่น dQw4w9WgXcQ)</label>
+                  <input id="hsInfoYt" type="text" value="${escapeHtml(existing?.youtubeId || '')}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ลิงก์นำทาง Google Maps</label>
+                <input id="hsInfoMaps" type="text" value="${escapeHtml(existing?.googleMapsUrl || '')}" placeholder="https://maps.google.com/?q=..."
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">ลิงก์เว็บไซต์ภายนอก (externalUrl)</label>
+                  <input id="hsInfoExtUrl" type="text" value="${escapeHtml(existing?.externalUrl || '')}" placeholder="https://..."
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">ข้อความปุ่มลิงก์ (externalLabel)</label>
+                  <input id="hsInfoExtLabel" type="text" value="${escapeHtml(existing?.externalLabel || '')}" placeholder="ดูข้อมูลเพิ่มเติม"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: isEdit ? 'บันทึกการแก้ไข' : 'ปักหมุดลงภาพ',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#f59e0b',
+        didOpen: () => {
+          const typeSel = document.getElementById('hsType');
+          typeSel?.addEventListener('change', () => {
+            const isInfo = typeSel.value === 'info';
+            document.getElementById('sceneHsFields')?.classList.toggle('hidden', isInfo);
+            document.getElementById('infoHsFields')?.classList.toggle('hidden', !isInfo);
+          });
+        },
+        preConfirm: () => {
+          const type = document.getElementById('hsType')?.value || 'scene';
+          const p = parseFloat(document.getElementById('hsPitch')?.value) || 0;
+          const y = parseFloat(document.getElementById('hsYaw')?.value) || 0;
+
+          if (type === 'scene') {
+            const targetSceneId = document.getElementById('hsTargetScene')?.value;
+            if (!targetSceneId) {
+              Swal.showValidationMessage('กรุณาเลือกสถานที่ปลายทาง (ต้องมีอย่างน้อย 2 สถานที่)');
+              return false;
+            }
+            return {
+              pitch: p,
+              yaw: y,
+              type: 'scene',
+              text: document.getElementById('hsSceneText')?.value.trim() || 'ไปยังจุดถัดไป',
+              targetSceneId,
+              targetYaw: parseFloat(document.getElementById('hsTargetYaw')?.value) || 0,
+              targetPitch: parseFloat(document.getElementById('hsTargetPitch')?.value) || 0
+            };
+          } else {
+            const title = document.getElementById('hsInfoTitle')?.value.trim();
+            if (!title) {
+              Swal.showValidationMessage('กรุณากรอกหัวข้อข้อมูล');
+              return false;
+            }
+            return {
+              pitch: p,
+              yaw: y,
+              type: 'info',
+              title,
+              text: document.getElementById('hsInfoText')?.value.trim() || '',
+              imageUrl: document.getElementById('hsInfoImg')?.value.trim() || '',
+              youtubeId: document.getElementById('hsInfoYt')?.value.trim() || '',
+              googleMapsUrl: document.getElementById('hsInfoMaps')?.value.trim() || '',
+              externalUrl: document.getElementById('hsInfoExtUrl')?.value.trim() || '',
+              externalLabel: document.getElementById('hsInfoExtLabel')?.value.trim() || ''
+            };
+          }
+        }
+      });
+
+      if (hsData) {
+        pushUndoSnapshot();
+        if (!Array.isArray(currentScene.hotSpots)) currentScene.hotSpots = [];
+        if (isEdit) currentScene.hotSpots[editIndex] = hsData;
+        else currentScene.hotSpots.push(hsData);
+
+        markAdminDirty(true);
+        updateHeaderInfo(currentScene.id);
+        reloadAllViewsPreservingCamera();
+        if (isEdit) openHotspotManagerModal();
+      }
+    }
+
+    function openHotspotManagerModal() {
+      const scene = getSceneById(AppState.currentSceneId);
+      if (!scene) return;
+      const list = scene.hotSpots || [];
+
+      const rowsHtml = list.length === 0
+        ? '<p class="text-xs text-slate-400 py-4">ยังไม่มีหมุด Hotspot ในสถานที่นี้</p>'
+        : list.map((hs, idx) => `
+          <div class="bg-slate-900 border border-white/10 rounded-xl p-2.5 flex items-center justify-between gap-2 text-left">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-white truncate">
+                ${hs.type === 'scene' ? '🚶' : 'ℹ️'} ${escapeHtml(hs.title || hs.text || 'หมุด')}
+              </div>
+              <div class="text-[10px] text-slate-400">Yaw: ${hs.yaw}° • Pitch: ${hs.pitch}°</div>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button type="button" data-aim-hs="${idx}" title="หันกล้องไปดูจุดนี้"
+                      class="w-7 h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-eye"></i>
+              </button>
+              <button type="button" data-edit-hs="${idx}"
+                      class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] cursor-pointer">
+                แก้ไข
+              </button>
+              <button type="button" data-del-hs="${idx}"
+                      class="px-2 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] cursor-pointer">
+                ลบ
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+      Swal.fire({
+        title: `📌 หมุดทั้งหมดในจุดนี้ (${list.length})`,
+        width: 'min(94vw, 34rem)',
+        html: `<div class="space-y-2 max-h-72 overflow-y-auto admin-modal-scroll pr-1">${rowsHtml}</div>`,
+        confirmButtonText: 'ปิด',
+        confirmButtonColor: '#6366f1',
+        didOpen: () => {
+          document.querySelectorAll('[data-aim-hs]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-aim-hs'));
+              const target = list[i];
+              if (target && AppState.viewer) {
+                AppState.viewer.lookAt(target.pitch, target.yaw, AppState.viewer.getHfov(), 500);
+                Swal.close();
+              }
+            });
+          });
+          document.querySelectorAll('[data-edit-hs]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-edit-hs'));
+              const target = list[i];
+              if (target) {
+                Swal.close();
+                openCreateHotspotModal(target.pitch, target.yaw, i);
+              }
+            });
+          });
+          document.querySelectorAll('[data-del-hs]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-del-hs'));
+              Swal.close();
+              confirmDeleteHotspot(i, true);
+            });
+          });
+        }
+      });
+    }
+
+    async function confirmDeleteHotspot(hsIndex, reopenManager = false) {
+      const scene = getSceneById(AppState.currentSceneId);
+      if (!scene || !scene.hotSpots?.[hsIndex]) return;
+      const res = await Swal.fire({
+        icon: 'warning',
+        title: 'ยืนยันการลบหมุดนี้?',
+        showCancelButton: true,
+        confirmButtonText: 'ลบหมุด',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#e11d48'
+      });
+      if (res.isConfirmed) {
+        pushUndoSnapshot();
+        scene.hotSpots.splice(hsIndex, 1);
+        markAdminDirty(true);
+        updateHeaderInfo(scene.id);
+        reloadAllViewsPreservingCamera();
+      }
+      if (reopenManager) openHotspotManagerModal();
+    }
+
+    async function openSceneManagerModal() {
+      const scenes = AppState.config?.scenes || [];
+      const defaultId = AppState.config?.defaultSceneId || scenes[0]?.id;
+
+      const rowsHtml = scenes.map((s, idx) => {
+        const catMeta = POI_CATEGORIES[s.category] || POI_CATEGORIES.tourism;
+        const isDefault = s.id === defaultId;
+        return `
+          <div class="bg-slate-900/90 border ${isDefault ? 'border-amber-400/50' : 'border-white/10'} rounded-xl p-2.5 flex items-center justify-between gap-2 text-left">
+            <div class="flex flex-col gap-0.5 flex-shrink-0">
+              <button type="button" data-move-scene-up="${idx}" ${idx === 0 ? 'disabled' : ''}
+                      title="เลื่อนขึ้น"
+                      class="w-6 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-[10px] flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-chevron-up"></i>
+              </button>
+              <button type="button" data-move-scene-down="${idx}" ${idx === scenes.length - 1 ? 'disabled' : ''}
+                      title="เลื่อนลง"
+                      class="w-6 h-5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-[10px] flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-chevron-down"></i>
+              </button>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-white truncate">
+                ${idx + 1}. ${catMeta.emoji} ${escapeHtml(s.title)}
+                ${isDefault ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px]">จุดเริ่มต้น</span>' : ''}
+              </div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.village || 'ไม่ระบุหมู่บ้าน')} • ID: ${escapeHtml(s.id)}</div>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button type="button" data-default-scene="${escapeHtml(s.id)}"
+                      title="${isDefault ? 'เป็นสถานที่เริ่มต้นอยู่แล้ว' : 'ตั้งเป็นสถานที่เริ่มต้นเมื่อเปิดเว็บ'}"
+                      class="w-7 h-7 rounded-lg ${isDefault ? 'bg-amber-500 text-slate-950' : 'bg-slate-700 hover:bg-slate-600 text-amber-300'} text-xs flex items-center justify-center cursor-pointer">
+                <i class="fa-solid fa-star"></i>
+              </button>
+              <button type="button" data-edit-scene="${escapeHtml(s.id)}"
+                      class="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-medium cursor-pointer">
+                แก้ไข
+              </button>
+              ${scenes.length > 1 ? `
+                <button type="button" data-del-scene="${escapeHtml(s.id)}"
+                        class="px-2 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-medium cursor-pointer">
+                  ลบ
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const { value: metaRes } = await Swal.fire({
+        title: '🗂️ จัดการสถานที่และข้อมูลตำบล',
+        width: 'min(95vw, 38rem)',
+        html: `
+          <div class="text-left space-y-3 text-xs sm:text-sm max-h-[68dvh] overflow-y-auto admin-modal-scroll pr-1">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-900/80 p-3 rounded-2xl border border-white/10">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ชื่อตำบล / องค์กรปกครองส่วนท้องถิ่น</label>
+                <input id="mgrTambonName" type="text" value="${escapeHtml(AppState.config?.tambonName || '')}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ชื่อโครงการแผนที่ 360°</label>
+                <input id="mgrProjectTitle" type="text" value="${escapeHtml(AppState.config?.projectTitle || '')}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <button type="button" id="btnAddNewScene"
+                      class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                <i class="fa-solid fa-plus mr-1"></i>เพิ่มสถานที่ใหม่
+              </button>
+
+              <label for="geoJsonBoundaryInput"
+                     class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-400/30 text-xs font-semibold cursor-pointer">
+                <i class="fa-solid fa-draw-polygon mr-1"></i>นำเข้าขอบเขตตำบล (.geojson)
+              </label>
+              <input type="file" id="geoJsonBoundaryInput" accept=".geojson,application/geo+json,application/json" class="hidden" />
+            </div>
+
+            <div class="space-y-2">${rowsHtml}</div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกชื่อตำบล/โครงการ',
+        cancelButtonText: 'ปิด',
+        confirmButtonColor: '#0ea5e9',
+        didOpen: () => {
+          document.getElementById('btnAddNewScene')?.addEventListener('click', () => {
+            Swal.close();
+            openSceneFormModal(null);
+          });
+          document.getElementById('geoJsonBoundaryInput')?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = JSON.parse(String(reader.result));
+                pushUndoSnapshot();
+                AppState.config.tambonBoundary = parsed;
+                markAdminDirty(true);
+                renderTambonBoundary();
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'นำเข้าเส้นขอบเขต GeoJSON เรียบร้อย!', showConfirmButton: false, timer: 2200 });
+              } catch (_) {
+                Swal.fire({ icon: 'error', title: 'ไฟล์ GeoJSON ไม่ถูกต้อง' });
+              }
+            };
+            reader.readAsText(file);
+          });
+          document.querySelectorAll('[data-move-scene-up]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-move-scene-up'));
+              if (i > 0) {
+                pushUndoSnapshot();
+                [scenes[i - 1], scenes[i]] = [scenes[i], scenes[i - 1]];
+                markAdminDirty(true);
+                renderSceneList();
+                Swal.close();
+                openSceneManagerModal();
+              }
+            });
+          });
+          document.querySelectorAll('[data-move-scene-down]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-move-scene-down'));
+              if (i < scenes.length - 1) {
+                pushUndoSnapshot();
+                [scenes[i], scenes[i + 1]] = [scenes[i + 1], scenes[i]];
+                markAdminDirty(true);
+                renderSceneList();
+                Swal.close();
+                openSceneManagerModal();
+              }
+            });
+          });
+          document.querySelectorAll('[data-default-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const sid = btn.getAttribute('data-default-scene');
+              if (sid && getSceneById(sid)) {
+                pushUndoSnapshot();
+                AppState.config.defaultSceneId = sid;
+                markAdminDirty(true);
+                Swal.close();
+                openSceneManagerModal();
+              }
+            });
+          });
+          document.querySelectorAll('[data-edit-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const sid = btn.getAttribute('data-edit-scene');
+              Swal.close();
+              openSceneFormModal(sid);
+            });
+          });
+          document.querySelectorAll('[data-del-scene]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const sid = btn.getAttribute('data-del-scene');
+              Swal.close();
+              confirmDeleteScene(sid);
+            });
+          });
+        },
+        preConfirm: () => ({
+          tambonName: document.getElementById('mgrTambonName')?.value.trim() || AppState.config.tambonName,
+          projectTitle: document.getElementById('mgrProjectTitle')?.value.trim() || AppState.config.projectTitle
+        })
+      });
+
+      if (metaRes) {
+        pushUndoSnapshot();
+        AppState.config.tambonName = metaRes.tambonName;
+        AppState.config.projectTitle = metaRes.projectTitle;
+        markAdminDirty(true);
+        applySystemSettings();
+        updateHeaderInfo(AppState.currentSceneId);
+      }
+    }
+
+    async function openSceneFormModal(editSceneId = null, draftOverride = null) {
+      const isEdit = Boolean(editSceneId);
+      const base = draftOverride || (isEdit ? getSceneById(editSceneId) : {
+        id: `point${(AppState.config?.scenes?.length || 0) + 1}`,
+        title: '',
+        village: 'หมู่ที่ 1',
+        category: 'tourism',
+        description: '',
+        imageUrl: './images/point_new.jpg',
+        audioUrl: '',
+        lat: getSceneById(AppState.currentSceneId)?.lat ?? 14.4748,
+        lng: getSceneById(AppState.currentSceneId)?.lng ?? 100.1185,
+        yaw: 0,
+        pitch: 0,
+        hfov: 100,
+        northOffset: 0,
+        hotSpots: []
+      });
+
+      const catOpts = Object.entries(POI_CATEGORIES).map(([k, meta]) => `
+        <option value="${k}" ${base.category === k ? 'selected' : ''}>${meta.emoji} ${meta.label}</option>
+      `).join('');
+
+      const { value: sceneData } = await Swal.fire({
+        title: isEdit ? '✏️ แก้ไขข้อมูลสถานที่' : '➕ เพิ่มสถานที่ 360° ใหม่',
+        width: 'min(95vw, 36rem)',
+        html: `
+          <div class="text-left space-y-2.5 text-xs sm:text-sm max-h-[68dvh] overflow-y-auto admin-modal-scroll pr-1">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">รหัสอ้างอิง (ID ภาษาอังกฤษ)</label>
+                <input id="scId" type="text" value="${escapeHtml(base.id)}" ${isEdit ? 'readonly' : ''}
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white ${isEdit ? 'opacity-60' : ''}" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">หมวดหมู่สถานที่</label>
+                <select id="scCat" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white">${catOpts}</select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ชื่อสถานที่</label>
+                <input id="scTitle" type="text" value="${escapeHtml(base.title)}" placeholder="เช่น วัดประจำตำบล / รพ.สต."
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">หมู่บ้าน / โซนพื้นที่</label>
+                <input id="scVillage" type="text" value="${escapeHtml(base.village || '')}" placeholder="หมู่ที่ 1 บ้าน..."
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">URL หรือ Path รูปภาพ 360° (Equirectangular JPG)</label>
+              <input id="scImg" type="text" value="${escapeHtml(base.imageUrl)}" placeholder="./images/point1.jpg"
+                     class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ไฟล์เสียงบรรยาย .mp3 (ถ้ามี)</label>
+                <input id="scAudio" type="text" value="${escapeHtml(base.audioUrl || '')}" placeholder="./audio/point1.mp3"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">มุมชดเชยทิศเหนือ (northOffset 0-359)</label>
+                <input id="scNorth" type="number" value="${base.northOffset ?? 0}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">คำบรรยายสถานที่</label>
+              <textarea id="scDesc" rows="2" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white">${escapeHtml(base.description || '')}</textarea>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Yaw เริ่มต้น</label>
+                <input id="scYaw" type="number" value="${Math.round(base.yaw ?? 0)}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Pitch เริ่มต้น</label>
+                <input id="scPitch" type="number" value="${Math.round(base.pitch ?? 0)}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">ซูม (hfov)</label>
+                <input id="scHfov" type="number" value="${Math.round(base.hfov ?? 100)}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <button type="button" id="btnUseCurrentCamera"
+                    class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-semibold cursor-pointer">
+              <i class="fa-solid fa-camera mr-1"></i>ใช้มุมกล้องปัจจุบันเป็นค่าเริ่มต้น
+            </button>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">ละติจูด (Latitude)</label>
+                <input id="scLat" type="number" step="0.000001" value="${base.lat ?? ''}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">ลองจิจูด (Longitude)</label>
+                <input id="scLng" type="number" step="0.000001" value="${base.lng ?? ''}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white" />
+              </div>
+            </div>
+
+            <button type="button" id="btnPickCoordOnMap"
+                    class="w-full py-1.5 rounded-xl bg-emerald-600/25 border border-emerald-400/40 hover:bg-emerald-600/40 text-emerald-300 text-xs font-semibold cursor-pointer">
+              <i class="fa-solid fa-map-pin mr-1"></i>จิ้มเลือกพิกัด GPS บนแผนที่ Leaflet
+            </button>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกสถานที่',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#0ea5e9',
+        didOpen: () => {
+          document.getElementById('btnUseCurrentCamera')?.addEventListener('click', () => {
+            if (!AppState.viewer) return;
+            document.getElementById('scYaw').value = Math.round(AppState.viewer.getYaw());
+            document.getElementById('scPitch').value = Math.round(AppState.viewer.getPitch());
+            document.getElementById('scHfov').value = Math.round(AppState.viewer.getHfov());
+          });
+
+          document.getElementById('btnPickCoordOnMap')?.addEventListener('click', () => {
+            AppState.pendingSceneDraft = {
+              _editId: editSceneId,
+              id: document.getElementById('scId')?.value.trim() || base.id,
+              title: document.getElementById('scTitle')?.value.trim() || '',
+              village: document.getElementById('scVillage')?.value.trim() || '',
+              category: document.getElementById('scCat')?.value || 'tourism',
+              imageUrl: document.getElementById('scImg')?.value.trim() || '',
+              audioUrl: document.getElementById('scAudio')?.value.trim() || '',
+              northOffset: parseFloat(document.getElementById('scNorth')?.value) || 0,
+              description: document.getElementById('scDesc')?.value.trim() || '',
+              yaw: parseFloat(document.getElementById('scYaw')?.value) || 0,
+              pitch: parseFloat(document.getElementById('scPitch')?.value) || 0,
+              hfov: parseFloat(document.getElementById('scHfov')?.value) || 100,
+              hotSpots: base.hotSpots || []
+            };
+            AppState.isPickMapCoordMode = true;
+            if (AppState.viewMode === 'view-360' && AppState.isMiniMapCollapsed) {
+              setMiniMapCollapsed(false);
+            }
+            Swal.close();
+            Swal.fire({
+              toast: true,
+              position: 'top-end',
+              icon: 'info',
+              title: 'คลิกตำแหน่งบนแผนที่ Leaflet เพื่อปักพิกัด GPS',
+              showConfirmButton: false,
+              timer: 3200
+            });
+          });
+        },
+        preConfirm: () => {
+          const id = document.getElementById('scId')?.value.trim();
+          const title = document.getElementById('scTitle')?.value.trim();
+          const imageUrl = document.getElementById('scImg')?.value.trim();
+          if (!id || !title || !imageUrl) {
+            Swal.showValidationMessage('กรุณากรอก รหัส ID, ชื่อสถานที่ และ URL รูปภาพให้ครบถ้วน');
+            return false;
+          }
+          if (!isEdit && getSceneById(id)) {
+            Swal.showValidationMessage('รหัส ID นี้ซ้ำกับสถานที่ที่มีอยู่แล้ว');
+            return false;
+          }
+          return {
+            id,
+            title,
+            village: document.getElementById('scVillage')?.value.trim() || '',
+            category: document.getElementById('scCat')?.value || 'tourism',
+            description: document.getElementById('scDesc')?.value.trim() || '',
+            imageUrl,
+            audioUrl: document.getElementById('scAudio')?.value.trim() || '',
+            lat: parseFloat(document.getElementById('scLat')?.value),
+            lng: parseFloat(document.getElementById('scLng')?.value),
+            yaw: parseFloat(document.getElementById('scYaw')?.value) || 0,
+            pitch: parseFloat(document.getElementById('scPitch')?.value) || 0,
+            hfov: parseFloat(document.getElementById('scHfov')?.value) || 100,
+            northOffset: parseFloat(document.getElementById('scNorth')?.value) || 0,
+            hotSpots: base.hotSpots || []
+          };
+        }
+      });
+
+      if (sceneData) {
+        pushUndoSnapshot();
+        if (isEdit) {
+          const idx = AppState.config.scenes.findIndex((s) => s.id === editSceneId);
+          if (idx !== -1) AppState.config.scenes[idx] = sceneData;
+        } else {
+          AppState.config.scenes.push(sceneData);
+          AppState.currentSceneId = sceneData.id;
+        }
+        markAdminDirty(true);
+        updateHeaderInfo(AppState.currentSceneId);
+        reloadAllViewsPreservingCamera();
+        openSceneManagerModal();
+      }
+    }
+
+    async function confirmDeleteScene(sceneId) {
+      if ((AppState.config?.scenes?.length || 0) <= 1) return;
+      const res = await Swal.fire({
+        icon: 'warning',
+        title: 'ยืนยันการลบสถานที่นี้?',
+        showCancelButton: true,
+        confirmButtonText: 'ลบสถานที่',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#e11d48'
+      });
+      if (res.isConfirmed) {
+        pushUndoSnapshot();
+        AppState.config.scenes = AppState.config.scenes.filter((s) => s.id !== sceneId);
+        if (AppState.currentSceneId === sceneId) {
+          AppState.currentSceneId = AppState.config.scenes[0].id;
+        }
+        markAdminDirty(true);
+        updateHeaderInfo(AppState.currentSceneId);
+        reloadAllViewsPreservingCamera();
+        openSceneManagerModal();
+      }
+    }
+
+    /**
+     * =========================================================
+     * PHASE 8: VISUAL NORTH CALIBRATOR, PRO SETTINGS, HEALTH CHECK & BATCH QR
+     * =========================================================
+     */
+    function calibrateNorthFromCurrentView() {
+      if (!AppState.viewer) return;
+      const scene = getSceneById(AppState.currentSceneId);
+      if (!scene) return;
+
+      pushUndoSnapshot();
+      const rawYaw = AppState.viewer.getYaw();
+      const newOffset = Math.round(((-rawYaw) % 360 + 360) % 360);
+      scene.northOffset = newOffset;
+      markAdminDirty(true);
+
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: `ตั้งทิศเหนือเรียบร้อยแล้ว (North Offset: ${newOffset}°)`,
+        text: 'เข็มทิศและกรวย Radar Cone บนแผนที่ตรงกับมุมมองปัจจุบันแล้ว',
+        showConfirmButton: false,
+        timer: 2800
+      });
+    }
+
+    async function openSystemSettingsModal() {
+      if (!AppState.config.settings) {
+        AppState.config.settings = structuredClone(DEFAULT_CONFIG.settings);
+      }
+      const st = AppState.config.settings;
+      const feat = st.features || DEFAULT_CONFIG.settings.features;
+      const contact = st.contact || DEFAULT_CONFIG.settings.contact;
+      const tipsText = Array.isArray(st.customTips) ? st.customTips.join('\n') : '';
+      const hasDraft = Boolean(localStorage.getItem('tambon360_autodraft'));
+
+      const { value: formRes } = await Swal.fire({
+        title: '⚙️ ตั้งค่าระบบผู้ดูแล (Pro Admin Settings)',
+        width: 'min(95vw, 42rem)',
+        html: `
+          <div class="text-left space-y-4 text-xs sm:text-sm max-h-[68dvh] overflow-y-auto admin-modal-scroll pr-1">
+            <!-- Section 1: Branding & Splash -->
+            <div class="bg-slate-900/85 border border-white/10 rounded-2xl p-3 space-y-2.5">
+              <div class="text-xs font-bold text-sky-300"><i class="fa-solid fa-building-columns mr-1.5"></i>1. อัตลักษณ์หน่วยงาน & หน้าต้อนรับ</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">URL โลโก้ประจำตำบล / อบต.</label>
+                  <input id="setLogoUrl" type="text" value="${escapeHtml(st.logoUrl || '')}" placeholder="./images/logo.png"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">URL โลโก้ปิดรอยขาตั้งกล้อง (Nadir -90°)</label>
+                  <input id="setNadirUrl" type="text" value="${escapeHtml(st.nadirPatchUrl || '')}" placeholder="./images/nadir_logo.png"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">ข้อความคำโปรยหน้าต้อนรับ (Splash Subtitle)</label>
+                <input id="setSplashSub" type="text" value="${escapeHtml(st.splashSubtitle || '')}"
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+              </div>
+              <label class="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                <input id="setShowSplash" type="checkbox" ${st.showSplash !== false ? 'checked' : ''} class="rounded accent-sky-500" />
+                <span>แสดงหน้าต้อนรับ (Splash Screen) เมื่อเปิดเว็บไซต์</span>
+              </label>
+            </div>
+
+            <!-- Section 2: Launch Defaults & Mascot -->
+            <div class="bg-slate-900/85 border border-white/10 rounded-2xl p-3 space-y-2.5">
+              <div class="text-xs font-bold text-amber-300"><i class="fa-solid fa-sliders mr-1.5"></i>2. ค่าเริ่มต้นหน้าจอ & มาสคอตไกด์</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-1">โหมดเริ่มต้น</label>
+                  <select id="setDefMode" class="w-full bg-slate-950 border border-white/15 rounded-xl px-2 py-1.5 text-white text-xs">
+                    <option value="view-360" ${st.defaultViewMode === 'view-360' ? 'selected' : ''}>360° เต็มจอ</option>
+                    <option value="view-split" ${st.defaultViewMode === 'view-split' ? 'selected' : ''}>แบ่งครึ่งจอ</option>
+                    <option value="view-map" ${st.defaultViewMode === 'view-map' ? 'selected' : ''}>แผนที่ตำบล</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-1">ธีมสีเริ่มต้น</label>
+                  <select id="setDefTheme" class="w-full bg-slate-950 border border-white/15 rounded-xl px-2 py-1.5 text-white text-xs">
+                    <option value="vibrant" ${st.defaultTheme === 'vibrant' ? 'selected' : ''}>สดใส</option>
+                    <option value="heritage" ${st.defaultTheme === 'heritage' ? 'selected' : ''}>อัตลักษณ์ไทย</option>
+                    <option value="neon" ${st.defaultTheme === 'neon' ? 'selected' : ''}>นีออนมืด</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-1">ความเร็วหมุนภาพ</label>
+                  <input id="setRotateSpeed" type="number" step="0.5" value="${AppState.config.autoRotateSpeed ?? -2.0}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-1">เวลา Story (วิ)</label>
+                  <input id="setStorySec" type="number" min="5" max="60" value="${st.storyDurationSec ?? 12}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">ชื่อมาสคอตไกด์นำเที่ยว</label>
+                  <input id="setMascotName" type="text" value="${escapeHtml(st.mascotName || 'น้องพาเที่ยว 360°')}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">ไอคอน Emoji หรือ URL รูปมาสคอต</label>
+                  <input id="setMascotIcon" type="text" value="${escapeHtml(st.mascotIcon || '🤖')}"
+                         class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">รายการคำแนะนำทั่วไปของมาสคอต (บรรทัดละ 1 ข้อความ)</label>
+                <textarea id="setMascotTips" rows="2" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs">${escapeHtml(tipsText)}</textarea>
+              </div>
+            </div>
+
+            <!-- Section 3: Feature Toggles & Agency Contact -->
+            <div class="bg-slate-900/85 border border-white/10 rounded-2xl p-3 space-y-2.5">
+              <div class="text-xs font-bold text-emerald-300"><i class="fa-solid fa-toggle-on mr-1.5"></i>3. เปิด-ปิดโมดูลลูกเล่น & ข้อมูลติดต่อหน่วยงาน</div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="featWeather" type="checkbox" ${feat.weather !== false ? 'checked' : ''} class="accent-emerald-500" /> สภาพอากาศสด</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="featMascot" type="checkbox" ${feat.mascot !== false ? 'checked' : ''} class="accent-emerald-500" /> มาสคอตไกด์</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="featPassport" type="checkbox" ${feat.passport !== false ? 'checked' : ''} class="accent-emerald-500" /> สมุดตราประทับ</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="featPostcard" type="checkbox" ${feat.postcard !== false ? 'checked' : ''} class="accent-emerald-500" /> กล้องโปสการ์ด</label>
+                <label class="flex items-center gap-1.5 cursor-pointer"><input id="featSound" type="checkbox" ${feat.soundFx !== false ? 'checked' : ''} class="accent-emerald-500" /> เสียงเอฟเฟกต์ UI</label>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <input id="setContactPhone" type="text" placeholder="เบอร์โทรหน่วยงาน (เช่น 035-xxx-xxx)" value="${escapeHtml(contact.phone || '')}"
+                       class="bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+                <input id="setContactLine" type="text" placeholder="LINE OA (เช่น @tambon)" value="${escapeHtml(contact.line || '')}"
+                       class="bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+                <input id="setContactFb" type="text" placeholder="ลิงก์ Facebook เพจ" value="${escapeHtml(contact.facebook || '')}"
+                       class="bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+                <input id="setContactWeb" type="text" placeholder="ลิงก์เว็บไซต์ทางการ" value="${escapeHtml(contact.website || '')}"
+                       class="bg-slate-950 border border-white/15 rounded-xl px-2.5 py-1.5 text-white text-xs" />
+              </div>
+            </div>
+
+            <!-- Section 4: Security (PIN) & Auto-Draft -->
+            <div class="bg-slate-900/85 border border-white/10 rounded-2xl p-3 space-y-2.5">
+              <div class="text-xs font-bold text-rose-300"><i class="fa-solid fa-lock mr-1.5"></i>4. ความปลอดภัย (PIN SHA-256) & แบบร่างอัตโนมัติ</div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">เปลี่ยนรหัส PIN Admin ใหม่ (เว้นว่างไว้หากต้องการใช้รหัสเดิม)</label>
+                <input id="setNewPin" type="password" placeholder="กรอกรหัส PIN ใหม่..."
+                       class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-1.5 text-white text-xs" />
+              </div>
+              <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
+                <span class="text-[11px] text-slate-400">แบบร่างในเบราว์เซอร์: <b>${hasDraft ? 'มีข้อมูลสำรองล่าสุด' : 'ไม่มี'}</b></span>
+                <div class="flex gap-1.5">
+                  <button type="button" id="btnRestoreAutoDraft" ${!hasDraft ? 'disabled' : ''}
+                          class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-[11px] font-semibold cursor-pointer">
+                    กู้คืนแบบร่าง
+                  </button>
+                  <button type="button" id="btnClearAutoDraft" ${!hasDraft ? 'disabled' : ''}
+                          class="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 disabled:opacity-40 text-white text-[11px] font-semibold cursor-pointer">
+                    ล้างแบบร่าง
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกการตั้งค่าทั้งหมด',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#9333ea',
+        didOpen: () => {
+          document.getElementById('btnRestoreAutoDraft')?.addEventListener('click', () => {
+            try {
+              const raw = localStorage.getItem('tambon360_autodraft');
+              if (!raw) return;
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed?.scenes) && parsed.scenes.length > 0) {
+                pushUndoSnapshot();
+                AppState.config = parsed;
+                AppState.currentSceneId = getSceneById(parsed.defaultSceneId) ? parsed.defaultSceneId : parsed.scenes[0].id;
+                applySystemSettings();
+                reloadAllViewsPreservingCamera();
+                renderTambonBoundary();
+                Swal.fire({ icon: 'success', title: 'กู้คืนแบบร่างล่าสุดสำเร็จ!', confirmButtonColor: '#10b981' });
+              }
+            } catch (_) {}
+          });
+          document.getElementById('btnClearAutoDraft')?.addEventListener('click', () => {
+            localStorage.removeItem('tambon360_autodraft');
+            Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'ล้างแบบร่างในเครื่องแล้ว', showConfirmButton: false, timer: 2000 });
+          });
+        },
+        preConfirm: async () => {
+          const newPin = document.getElementById('setNewPin')?.value.trim();
+          let pinHash = st.adminPinHash || '';
+          if (newPin) {
+            if (newPin.length < 4) {
+              Swal.showValidationMessage('รหัส PIN ใหม่ควรมีอย่างน้อย 4 ตัวอักษร');
+              return false;
+            }
+            pinHash = await sha256Hex(newPin);
+          }
+
+          const rawTips = document.getElementById('setMascotTips')?.value || '';
+          const parsedTips = rawTips.split('\n').map((t) => t.trim()).filter(Boolean);
+
+          return {
+            autoRotateSpeed: parseFloat(document.getElementById('setRotateSpeed')?.value) || -2.0,
+            settings: {
+              logoUrl: document.getElementById('setLogoUrl')?.value.trim() || '',
+              nadirPatchUrl: document.getElementById('setNadirUrl')?.value.trim() || '',
+              splashSubtitle: document.getElementById('setSplashSub')?.value.trim() || '',
+              showSplash: Boolean(document.getElementById('setShowSplash')?.checked),
+              defaultViewMode: document.getElementById('setDefMode')?.value || 'view-360',
+              defaultTheme: document.getElementById('setDefTheme')?.value || 'vibrant',
+              storyDurationSec: Math.max(5, parseInt(document.getElementById('setStorySec')?.value, 10) || 12),
+              mascotName: document.getElementById('setMascotName')?.value.trim() || 'น้องพาเที่ยว 360°',
+              mascotIcon: document.getElementById('setMascotIcon')?.value.trim() || '🤖',
+              customTips: parsedTips.length ? parsedTips : DEFAULT_CONFIG.settings.customTips,
+              features: {
+                weather: Boolean(document.getElementById('featWeather')?.checked),
+                mascot: Boolean(document.getElementById('featMascot')?.checked),
+                passport: Boolean(document.getElementById('featPassport')?.checked),
+                postcard: Boolean(document.getElementById('featPostcard')?.checked),
+                soundFx: Boolean(document.getElementById('featSound')?.checked)
+              },
+              contact: {
+                phone: document.getElementById('setContactPhone')?.value.trim() || '',
+                line: document.getElementById('setContactLine')?.value.trim() || '',
+                facebook: document.getElementById('setContactFb')?.value.trim() || '',
+                website: document.getElementById('setContactWeb')?.value.trim() || ''
+              },
+              adminPinHash: pinHash
+            }
+          };
+        }
+      });
+
+      if (formRes) {
+        pushUndoSnapshot();
+        AppState.config.autoRotateSpeed = formRes.autoRotateSpeed;
+        AppState.config.settings = formRes.settings;
+        markAdminDirty(true);
+        cycleTheme(formRes.settings.defaultTheme);
+        applySystemSettings();
+        updateHeaderInfo(AppState.currentSceneId);
+        reloadAllViewsPreservingCamera();
+
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'success',
+          title: 'บันทึกการตั้งค่าระบบเรียบร้อย!',
+          text: 'อย่าลืมกด "Export JSON" เมื่อต้องการนำขึ้นเว็บไซต์จริง',
+          showConfirmButton: false,
+          timer: 2800
+        });
+      }
+    }
+
+    async function runSystemHealthCheckModal() {
+      const scenes = AppState.config?.scenes || [];
+      const sceneIds = new Set(scenes.map((s) => s.id));
+      const incomingCounts = {};
+      scenes.forEach((s) => { incomingCounts[s.id] = 0; });
+
+      const issues = [];
+      scenes.forEach((s) => {
+        if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) {
+          issues.push(`⚠️ <b>${escapeHtml(s.title)}</b>: ยังไม่ได้ระบุพิกัด GPS (lat/lng)`);
+        }
+        (s.hotSpots || []).forEach((hs) => {
+          if (hs.type === 'scene') {
+            if (!hs.targetSceneId || !sceneIds.has(hs.targetSceneId)) {
+              issues.push(`❌ <b>${escapeHtml(s.title)}</b>: พบจุดวาร์ปที่ชี้ไปยังรหัสสถานที่ไม่มีอยู่จริง (<code>${escapeHtml(hs.targetSceneId || 'ว่าง')}</code>)`);
+            } else {
+              incomingCounts[hs.targetSceneId] = (incomingCounts[hs.targetSceneId] || 0) + 1;
+            }
+          }
+        });
+      });
+
+      if (scenes.length > 1) {
+        scenes.forEach((s) => {
+          const outSceneCount = (s.hotSpots || []).filter((h) => h.type === 'scene').length;
+          if (outSceneCount === 0 && (incomingCounts[s.id] || 0) === 0) {
+            issues.push(`ℹ️ <b>${escapeHtml(s.title)}</b>: เป็นจุดโดดเดี่ยวยังไม่มีลูกศรเดินเข้า-ออกเชื่อมกับจุดอื่น`);
+          }
+        });
+      }
+
+      const imgChecks = await Promise.all(scenes.map((s) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ ok: true, title: s.title, url: s.imageUrl });
+        img.onerror = () => resolve({ ok: false, title: s.title, url: s.imageUrl });
+        img.src = s.imageUrl;
+      })));
+
+      imgChecks.forEach((c) => {
+        if (!c.ok) {
+          issues.push(`❌ <b>${escapeHtml(c.title)}</b>: โหลดรูปภาพไม่ได้ (<code>${escapeHtml(c.url)}</code>)`);
+        }
+      });
+
+      const bodyHtml = issues.length === 0
+        ? `<div class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs sm:text-sm font-semibold text-center">
+             ✅ ยอดเยี่ยม! ตรวจสอบครบทั้ง ${scenes.length} สถานที่ ไม่พบไฟล์เสียหรือลิงก์ขาดหายเลยครับ
+           </div>`
+        : `<div class="text-left space-y-2 max-h-64 overflow-y-auto admin-modal-scroll pr-1 text-xs">
+             <p class="text-amber-300 font-semibold">พบรายการที่ควรตรวจสอบทั้งหมด ${issues.length} รายการ:</p>
+             ${issues.map((item) => `<div class="p-2 rounded-xl bg-slate-900 border border-white/10">${item}</div>`).join('')}
+           </div>`;
+
+      Swal.fire({
+        title: '🩺 ผลการตรวจสอบความสมบูรณ์ของระบบ',
+        width: 'min(94vw, 34rem)',
+        html: bodyHtml,
+        confirmButtonText: 'รับทราบ',
+        confirmButtonColor: '#0d9488'
+      });
+    }
+
+    function openBatchQrPrintModal() {
+      const scenes = AppState.config?.scenes || [];
+      if (!DOM.batchQrPrintOverlay || !DOM.batchQrGrid) return;
+
+      DOM.batchQrGrid.innerHTML = '';
+      DOM.batchQrPrintOverlay.classList.remove('hidden');
+
+      scenes.forEach((scene, index) => {
+        const url = new URL(window.location.href);
+        url.search = '';
+        url.searchParams.set('scene', scene.id);
+
+        const card = document.createElement('div');
+        card.className = 'qr-print-card bg-slate-900 border border-white/15 rounded-2xl p-4 flex flex-col items-center text-center text-white shadow-lg';
+        const qrContainerId = `batch_qr_${index}`;
+        card.innerHTML = `
+          <div class="text-[11px] font-bold text-sky-400 uppercase tracking-wider mb-1">${escapeHtml(AppState.config?.tambonName || 'ตำบล')}</div>
+          <div id="${qrContainerId}" class="p-2.5 bg-white rounded-xl my-2"></div>
+          <div class="text-sm font-bold leading-snug mt-1">${escapeHtml(scene.title)}</div>
+          <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(scene.village || '')}</div>
+          <div class="text-[10px] text-slate-400 mt-2">สแกนเพื่อชมภาพสถานที่จริง 360°</div>
+        `;
+        DOM.batchQrGrid.appendChild(card);
+
+        const qrBox = document.getElementById(qrContainerId);
+        if (qrBox && typeof QRCode !== 'undefined') {
+          new QRCode(qrBox, { text: url.toString(), width: 150, height: 150 });
+        }
+      });
+    }
+
+    function exportConfigJson() {
+      if (!AppState.config) return;
+      const cleanConfig = {
+        ...AppState.config,
+        scenes: AppState.config.scenes.filter((s) => !String(s.imageUrl).startsWith('blob:'))
+      };
+      const blob = new Blob([JSON.stringify(cleanConfig, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'config.json';
+      a.click();
+      URL.revokeObjectURL(url);
+
+      markAdminDirty(false);
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: 'ดาวน์โหลดไฟล์ config.json เรียบร้อย!',
+        showConfirmButton: false,
+        timer: 2500
+      });
+    }
+
+    function importConfigJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed?.scenes) || parsed.scenes.length === 0) {
+            throw new Error('Invalid scenes');
+          }
+          pushUndoSnapshot();
+          AppState.config = parsed;
+          AppState.currentSceneId = getSceneById(parsed.defaultSceneId) ? parsed.defaultSceneId : parsed.scenes[0].id;
+          markAdminDirty(false);
+          applySystemSettings();
+          updateHeaderInfo(AppState.currentSceneId);
+          reloadAllViewsPreservingCamera();
+          renderTambonBoundary();
+          Swal.fire({ icon: 'success', title: 'นำเข้าข้อมูล config.json สำเร็จ!', confirmButtonColor: '#10b981' });
+        } catch (_) {
+          Swal.fire({ icon: 'error', title: 'ไฟล์ config.json ไม่ถูกต้อง' });
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /**
+     * Local File Preview (.jpg from Insta360 X4)
+     */
+    function handleLocalImagePreview(file) {
+      if (!file) return;
+      const objUrl = URL.createObjectURL(file);
+      const probe = new Image();
+      probe.onload = () => {
+        const ratio = probe.width / probe.height;
+        const isValidRatio = Math.abs(ratio - 2.0) < 0.08;
+
+        const localId = `local_${Date.now()}`;
+        const curScene = getSceneById(AppState.currentSceneId);
+        AppState.config.scenes.unshift({
+          id: localId,
+          title: `ทดสอบไฟล์: ${file.name}`,
+          village: 'ไฟล์ทดสอบในเครื่อง',
+          category: 'tourism',
+          description: `ขนาดภาพ ${probe.width}×${probe.height} px (${isValidRatio ? 'สัดส่วน 2:1 ถูกต้อง' : 'คำเตือน: สัดส่วนไม่ใช่ 2:1'})`,
+          imageUrl: objUrl,
+          audioUrl: '',
+          lat: curScene?.lat ?? 14.4748,
+          lng: curScene?.lng ?? 100.1185,
+          yaw: 0,
+          pitch: 0,
+          hfov: 100,
+          northOffset: 0,
+          hotSpots: []
+        });
+
+        // Reset filters so newly added local scene appears immediately
+        if (DOM.sceneSearchInput) DOM.sceneSearchInput.value = '';
+        if (DOM.villageFilterSelect) DOM.villageFilterSelect.value = 'all';
+        if (DOM.categoryFilterSelect) DOM.categoryFilterSelect.value = 'all';
+
+        populateVillageFilter();
+        renderSceneList();
+        renderMapMarkers();
+        switchScene(localId);
+
+        if (!isValidRatio) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'สัดส่วนภาพไม่ใช่ 2:1 (Equirectangular)',
+            text: `ภาพนี้มีขนาด ${probe.width}×${probe.height} px แนะนำให้ Export แบบ 360° Photo (เช่น 4096×2048 px) จาก Insta360 Studio`
+          });
+        }
+      };
+      probe.src = objUrl;
+    }
+
+    function updateAutoRotateBtnUI() {
+      if (!DOM.btnAutoRotate) return;
+      DOM.btnAutoRotate.classList.toggle('accent-gradient-bg', AppState.isAutoRotating);
+      DOM.btnAutoRotate.classList.toggle('text-white', AppState.isAutoRotating);
+    }
+
+    /**
+     * =========================================================
+     * EVENT LISTENERS WIRING
+     * =========================================================
+     */
+    function bindAllEvents() {
+      // View Mode Switcher
+      document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          SoundFX.click();
+          setViewMode(btn.getAttribute('data-view-mode'));
+        });
+      });
+
+      // Viewer Camera Controls
+      DOM.btnZoomIn?.addEventListener('click', () => {
+        if (AppState.viewer) AppState.viewer.setHfov(Math.max(45, AppState.viewer.getHfov() - 12));
+      });
+      DOM.btnZoomOut?.addEventListener('click', () => {
+        if (AppState.viewer) AppState.viewer.setHfov(Math.min(120, AppState.viewer.getHfov() + 12));
+      });
+      DOM.btnAutoRotate?.addEventListener('click', () => {
+        if (!AppState.viewer) return;
+        AppState.isAutoRotating = !AppState.isAutoRotating;
+        if (AppState.isAutoRotating) {
+          AppState.viewer.startAutoRotate(AppState.config?.autoRotateSpeed ?? -2.0);
+        } else {
+          AppState.viewer.stopAutoRotate();
+        }
+        updateAutoRotateBtnUI();
+      });
+      DOM.btnGyro?.addEventListener('click', () => {
+        if (!AppState.viewer) return;
+        if (AppState.isGyroActive) {
+          AppState.viewer.stopOrientation();
+          AppState.isGyroActive = false;
+          DOM.btnGyro.classList.remove('accent-gradient-bg', 'text-white');
+        } else {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            DeviceOrientationEvent.requestPermission().then((state) => {
+              if (state === 'granted') {
+                AppState.viewer.startOrientation();
+                AppState.isGyroActive = true;
+                DOM.btnGyro.classList.add('accent-gradient-bg', 'text-white');
+              }
+            }).catch(() => {});
+          } else {
+            AppState.viewer.startOrientation();
+            AppState.isGyroActive = true;
+            DOM.btnGyro.classList.add('accent-gradient-bg', 'text-white');
+          }
+        }
+      });
+      DOM.btnResetView?.addEventListener('click', () => {
+        const s = getSceneById(AppState.currentSceneId);
+        if (s && AppState.viewer) AppState.viewer.lookAt(s.pitch ?? 0, s.yaw ?? 0, s.hfov ?? 100, 600);
+      });
+      DOM.btnCompassReset?.addEventListener('click', () => {
+        const s = getSceneById(AppState.currentSceneId);
+        if (s && AppState.viewer) {
+          const northYaw = -(s.northOffset ?? 0);
+          AppState.viewer.lookAt(AppState.viewer.getPitch(), northYaw, AppState.viewer.getHfov(), 500);
+        }
+      });
+      DOM.btnFullscreen?.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        if (DOM.fullscreenIcon) {
+          DOM.fullscreenIcon.className = document.fullscreenElement ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+        }
+      });
+
+      // Audio Guide
+      DOM.btnAudioGuide?.addEventListener('click', toggleAudioGuide);
+      AppState.audioPlayer.addEventListener('ended', () => {
+        AppState.isAudioPlaying = false;
+        updateAudioBtnUI();
+      });
+
+      // Map Controls
+      DOM.btnCollapseMiniMap?.addEventListener('click', () => setMiniMapCollapsed(true));
+      DOM.btnExpandMiniMap?.addEventListener('click', () => setMiniMapCollapsed(false));
+      DOM.btnToggleExpandMap?.addEventListener('click', toggleMiniMapExpanded);
+      DOM.btnToggleMapLayer?.addEventListener('click', () => {
+        if (!AppState.map) return;
+        AppState.isSatellite = !AppState.isSatellite;
+        if (AppState.isSatellite) {
+          AppState.map.removeLayer(AppState.streetLayer);
+          AppState.satelliteLayer.addTo(AppState.map);
+          if (DOM.mapLayerText) DOM.mapLayerText.textContent = 'แผนที่ถนน';
+        } else {
+          AppState.map.removeLayer(AppState.satelliteLayer);
+          AppState.streetLayer.addTo(AppState.map);
+          if (DOM.mapLayerText) DOM.mapLayerText.textContent = 'ดาวเทียม';
+        }
+      });
+      DOM.btnToggleBoundary?.addEventListener('click', () => {
+        AppState.showBoundary = !AppState.showBoundary;
+        renderTambonBoundary();
+      });
+      DOM.btnFitAllMarkers?.addEventListener('click', () => {
+        if (!AppState.map) return;
+        const pts = (AppState.config?.scenes || [])
+          .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+          .map((s) => [s.lat, s.lng]);
+        if (pts.length > 0) AppState.map.fitBounds(pts, { padding: [36, 36] });
+      });
+      DOM.btnLocateUser?.addEventListener('click', locateUserOnMap);
+      DOM.btnGenerateSceneQr?.addEventListener('click', openSingleSceneQrModal);
+
+      // Filters & Bottom Drawer
+      DOM.sceneSearchInput?.addEventListener('input', () => {
+        renderSceneList();
+        renderMapMarkers();
+      });
+      DOM.villageFilterSelect?.addEventListener('change', () => {
+        renderSceneList();
+        renderMapMarkers();
+      });
+      DOM.categoryFilterSelect?.addEventListener('change', () => {
+        renderSceneList();
+        renderMapMarkers();
+      });
+      DOM.btnToggleDrawer?.addEventListener('click', () => {
+        AppState.isDrawerCollapsed = !AppState.isDrawerCollapsed;
+        DOM.sceneThumbList?.classList.toggle('hidden', AppState.isDrawerCollapsed);
+        if (DOM.drawerChevronIcon) {
+          DOM.drawerChevronIcon.className = AppState.isDrawerCollapsed
+            ? 'fa-solid fa-chevron-up text-[10px]'
+            : 'fa-solid fa-chevron-down text-[10px]';
+        }
+        ResponsiveManager.updateHudOffset();
+      });
+
+      // Top Header Actions & Mobile Sheet
+      DOM.btnShareView?.addEventListener('click', shareCurrentView);
+      DOM.btnCycleTheme?.addEventListener('click', () => cycleTheme());
+      DOM.btnTambonSummary?.addEventListener('click', openTambonSummaryModal);
+      DOM.btnPassport?.addEventListener('click', openPassportModal);
+      DOM.btnCapturePostcard?.addEventListener('click', captureVirtualPostcard);
+      DOM.btnStartStory?.addEventListener('click', startStoryAutoTour);
+      DOM.btnStopStory?.addEventListener('click', stopStoryAutoTour);
+      DOM.localFileInput?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) handleLocalImagePreview(f);
+        e.target.value = '';
+      });
+
+      DOM.btnOpenMobileTools?.addEventListener('click', () => DOM.mobileToolsSheet?.classList.remove('hidden'));
+      DOM.btnCloseMobileTools?.addEventListener('click', () => DOM.mobileToolsSheet?.classList.add('hidden'));
+      DOM.mobileToolsSheet?.addEventListener('click', (e) => {
+        if (e.target === DOM.mobileToolsSheet) DOM.mobileToolsSheet.classList.add('hidden');
+      });
+      document.querySelectorAll('[data-mobile-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-mobile-action');
+          DOM.mobileToolsSheet?.classList.add('hidden');
+          if (act === 'story') startStoryAutoTour();
+          if (act === 'postcard') captureVirtualPostcard();
+          if (act === 'passport') openPassportModal();
+          if (act === 'theme') cycleTheme();
+          if (act === 'summary') openTambonSummaryModal();
+        });
+      });
+
+      // Mascot Controls
+      let tipCursor = 0;
+      const generalTips = DEFAULT_CONFIG.settings.customTips;
+      DOM.btnToggleMascot?.addEventListener('click', () => {
+        DOM.mascotBubble?.classList.toggle('hidden');
+      });
+      DOM.btnMascotNextTip?.addEventListener('click', () => {
+        const tipsList = AppState.config?.settings?.customTips?.length
+          ? AppState.config.settings.customTips
+          : generalTips;
+        if (DOM.mascotMessage) {
+          DOM.mascotMessage.textContent = tipsList[tipCursor % tipsList.length];
+          tipCursor++;
+        }
+      });
+
+      // Welcome Splash Dismiss
+      DOM.btnStartTour?.addEventListener('click', () => {
+        SoundFX.warp();
+        DOM.welcomeSplash?.classList.add('opacity-0');
+        setTimeout(() => DOM.welcomeSplash?.classList.add('hidden'), 450);
+
+        DOM.swipeHintOverlay?.classList.remove('hidden');
+        setTimeout(() => DOM.swipeHintOverlay?.classList.add('hidden'), 3000);
+      });
+
+      // Phase 4 & 8: Admin Controls & Drag-Safe Click-to-Pick Hotspot
+      DOM.btnAdminToggle?.addEventListener('click', promptAdminLogin);
+      DOM.btnExitAdmin?.addEventListener('click', exitAdminMode);
+      DOM.btnPickHotspot?.addEventListener('click', () => togglePickHotspotMode());
+      DOM.btnManageHotspots?.addEventListener('click', openHotspotManagerModal);
+      DOM.btnOpenSceneManager?.addEventListener('click', openSceneManagerModal);
+      DOM.btnCalibrateNorth?.addEventListener('click', calibrateNorthFromCurrentView);
+      DOM.btnSystemSettings?.addEventListener('click', openSystemSettingsModal);
+      DOM.btnHealthCheck?.addEventListener('click', runSystemHealthCheckModal);
+      DOM.btnBatchQrPrint?.addEventListener('click', openBatchQrPrintModal);
+      DOM.btnAdminUndo?.addEventListener('click', performAdminUndo);
+      DOM.btnTriggerWindowPrint?.addEventListener('click', () => window.print());
+      DOM.btnCloseBatchQr?.addEventListener('click', () => DOM.batchQrPrintOverlay?.classList.add('hidden'));
+      DOM.btnExportConfig?.addEventListener('click', exportConfigJson);
+      DOM.importConfigInput?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) importConfigJson(f);
+        e.target.value = '';
+      });
+
+      const panoEl = document.getElementById('panorama');
+      panoEl?.addEventListener('pointerdown', (e) => {
+        AppState.panoPointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+      panoEl?.addEventListener('click', (e) => {
+        if (!AppState.isAdminMode || !AppState.viewer) return;
+        if (e.target.closest('.custom-scene-hotspot, .custom-info-hotspot')) return;
+
+        if (AppState.panoPointerDownPos) {
+          const dist = Math.hypot(
+            e.clientX - AppState.panoPointerDownPos.x,
+            e.clientY - AppState.panoPointerDownPos.y
+          );
+          if (dist > 6) return;
+        }
+
+        if (AppState.isPickHotspotMode || e.shiftKey) {
+          const coords = AppState.viewer.mouseEventToCoords(e);
+          if (Array.isArray(coords) && coords.length === 2) {
+            togglePickHotspotMode(false);
+            openCreateHotspotModal(coords[0], coords[1]);
+          }
+        }
+      });
+
+      window.addEventListener('beforeunload', (e) => {
+        if (AppState.hasUnsavedChanges) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+    }
+
+    /**
+     * =========================================================
+     * BOOTSTRAP APPLICATION
+     * =========================================================
+     */
+    window.addEventListener('DOMContentLoaded', async () => {
+      bindAllEvents();
+      ResponsiveManager.init();
+
+      AppState.deepLinkOverride = parseDeepLinkParams();
+      const loadedConfig = await loadConfiguration();
+      AppState.config = loadedConfig || structuredClone(DEFAULT_CONFIG);
+      AppState.config.settings = {
+        ...structuredClone(DEFAULT_CONFIG.settings),
+        ...(AppState.config.settings || {}),
+        features: {
+          ...structuredClone(DEFAULT_CONFIG.settings.features),
+          ...(AppState.config.settings?.features || {})
+        },
+        contact: {
+          ...structuredClone(DEFAULT_CONFIG.settings.contact),
+          ...(AppState.config.settings?.contact || {})
+        }
+      };
+
+      // Apply Default Theme & View Mode from System Settings
+      if (AppState.config.settings.defaultTheme) {
+        cycleTheme(AppState.config.settings.defaultTheme);
+      }
+
+      // Apply Deep Link initial scene if valid
+      if (AppState.deepLinkOverride?.scene && getSceneById(AppState.deepLinkOverride.scene)) {
+        AppState.currentSceneId = AppState.deepLinkOverride.scene;
+        DOM.welcomeSplash?.classList.add('hidden');
+      } else {
+        AppState.currentSceneId = getSceneById(AppState.config.defaultSceneId)
+          ? AppState.config.defaultSceneId
+          : AppState.config.scenes[0].id;
+        if (AppState.config.settings.showSplash === false) {
+          DOM.welcomeSplash?.classList.add('hidden');
+        }
+      }
+
+      // Update Welcome Splash stats & apply branding/toggles
+      const villages = new Set(AppState.config.scenes.map((s) => s.village).filter(Boolean));
+      if (DOM.splashSceneCount) DOM.splashSceneCount.textContent = String(AppState.config.scenes.length);
+      if (DOM.splashVillageCount) DOM.splashVillageCount.textContent = String(Math.max(1, villages.size));
+      applySystemSettings();
+
+      populateVillageFilter();
+      renderSceneList();
+      initViewer(AppState.config);
+      initLeafletMap();
+      if (AppState.config.settings.defaultViewMode && AppState.config.settings.defaultViewMode !== 'view-360') {
+        setViewMode(AppState.config.settings.defaultViewMode);
+      }
+      startOrientationSyncLoop();
+    });
+  </script>
+</body>
+</html>
